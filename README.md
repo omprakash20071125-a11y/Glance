@@ -2,7 +2,7 @@
 
 Glance is a planned cross-platform desktop visual assistant built with Tauri 2, React, TypeScript, and Rust. All AI inference is intended to run locally through Ollama.
 
-This repository currently contains the **M1.1/M1.2 foundation** (runnable Tauri 2 + React + TypeScript + Vite + Rust shell with lint, test and CI checks) and the project documentation in `Glance_documentation/`. No Glance features are implemented yet.
+This repository currently contains the **M1 foundation** (runnable Tauri 2 + React + TypeScript + Vite + Rust shell with lint, test, CI and typed IPC error handling) and the project documentation in `Glance_documentation/`. No Glance features are implemented yet.
 
 ## Documentation
 
@@ -39,7 +39,7 @@ Run from `src-tauri/` for Rust checks:
 ```sh
 cargo fmt --check                        # check Rust formatting
 cargo clippy --all-targets -- -D warnings # run Clippy with warnings denied
-cargo test                               # run Rust tests (currently a harness smoke test only)
+cargo test                               # run Rust tests (foundation error/DTO/validation tests and harness smoke test)
 cargo check                              # compile-check the Rust backend
 ```
 
@@ -47,12 +47,21 @@ The same commands run in GitHub Actions (`.github/workflows/test.yml`) on `ubunt
 
 ## Application structure
 
-- `src/` — React + TypeScript frontend (`main.tsx`, `App.tsx`), built with Vite into `dist/`.
-- `src-tauri/` — Rust/Tauri 2 backend (`Cargo.toml`, `tauri.conf.json`, `src/main.rs`, `src/lib.rs`, `capabilities/default.json`, `build.rs`, `icons/`).
+- `src/` — React + TypeScript frontend (`main.tsx`, `App.tsx`, `types/ipc.ts`, `services/ipc.ts`, `services/example.ts`), built with Vite into `dist/`.
+- `src-tauri/` — Rust/Tauri 2 backend (`Cargo.toml`, `tauri.conf.json`, `src/main.rs`, `src/lib.rs`, `src/commands/`, `src/errors/`, `src/state/`, `capabilities/default.json`, `build.rs`, `icons/`).
 - `package-lock.json` and `src-tauri/Cargo.lock` pin resolved dependencies.
 
 `tauri.conf.json` points `build.devUrl` at `http://localhost:1420` and `build.frontendDist` at `../dist`, with `beforeDevCommand: "npm run dev"` and `beforeBuildCommand: "npm run build"`. Tauri loads the Vite-served frontend during development and the built `dist/` assets in production builds.
 
+## IPC conventions
+
+- Rust commands live in `src-tauri/src/commands/`, return `Result<T, AppError>`, and are registered in `tauri::generate_handler![...]` in `src-tauri/src/lib.rs`.
+- Request/response DTOs use `#[serde(rename_all = "camelCase")]`; JS command names match the Rust function names (e.g. `example_echo`).
+- Structured errors are `{ "code": "<snake_case_code>", "message": "<safe message>" }`; the canonical code set is `AppErrorCode` in `src-tauri/src/errors/app_error.rs` and `IpcErrorCode` in `src/types/ipc.ts`.
+- Frontend code must call commands through `invokeCommand<T>` in `src/services/ipc.ts`, never `invoke()` directly. `parseIpcError` normalizes structured rejections to `GlanceIpcError` and maps string/unknown rejections to `internal` with a generic safe message.
+- The current `example_echo` command is an IPC demonstration only, with a minimal UI in `src/App.tsx`; it validates non-empty messages up to 200 characters and returns `{ message, appName }`.
+- Forward-looking error categories in `AppErrorCode` are declared for upcoming milestones and are not yet emitted by any command.
+
 ## Status
 
-M1.1 — App scaffold and M1.2 — Lint, tests and CI: complete. Subsequent roadmap subparts (IPC types and error handling, capture, session, Ollama, visual Q&A, voice, experience, export/privacy, release) are not implemented yet.
+M1.1 — App scaffold, M1.2 — Lint, tests and CI, and M1.3 — IPC types and error handling: complete. Subsequent roadmap subparts (capture, session, Ollama, visual Q&A, voice, experience, export/privacy, release) are not implemented yet.
