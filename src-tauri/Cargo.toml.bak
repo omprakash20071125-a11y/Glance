@@ -1,0 +1,24 @@
+[package]
+name = "glance"
+version = "0.1.0"
+description = "Glance desktop application"
+authors = ["Glance contributors"]
+edition = "2024"
+default-run = "glance"
+
+[lib]
+name = "glance_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+xcap = "0.11.0"
+mouse_position = "0.1.4"
+image = { version = "0.25", default-features = false, features = ["png"] }
+base64 = "0.23"
