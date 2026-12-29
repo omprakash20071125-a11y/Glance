@@ -1,3 +1,4 @@
+
 name: Build Desktop Installers
 
 on:
@@ -17,19 +18,16 @@ jobs:
             os: macos-latest
             target: aarch64-apple-darwin
             artifact: macos-arm64
-            bundle_path: src-tauri/target/release/bundle/dmg/*.dmg
 
           - name: Windows x64
             os: windows-latest
             target: ''
             artifact: windows-x64
-            bundle_path: src-tauri/target/release/bundle
 
           - name: Linux x64
             os: ubuntu-22.04
             target: ''
             artifact: linux-x64
-            bundle_path: src-tauri/target/release/bundle
 
     runs-on: ${{ matrix.os }}
 
@@ -39,8 +37,12 @@ jobs:
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
+        shell: bash
         run: |
+          set -euxo pipefail
+
           sudo apt-get update
+
           sudo apt-get install -y \
             build-essential \
             curl \
@@ -52,6 +54,8 @@ jobs:
             libwebkit2gtk-4.1-dev \
             libxdo-dev \
             libasound2-dev \
+            libpipewire-0.3-dev \
+            libspa-0.2-dev \
             libclang-dev \
             cmake \
             clang \
@@ -59,6 +63,19 @@ jobs:
             patchelf \
             libfuse2 \
             xdg-utils
+
+      - name: Verify Linux audio development libraries
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euxo pipefail
+
+          dpkg -l libpipewire-0.3-dev
+          dpkg -l libspa-0.2-dev
+
+          pkg-config --modversion libpipewire-0.3
+
+          pkg-config --cflags --libs libpipewire-0.3
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -91,7 +108,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: ${{ matrix.bundle_path }}
+          path: src-tauri/target/release/bundle/dmg/*.dmg
           if-no-files-found: error
 
       - name: Upload Windows installers
