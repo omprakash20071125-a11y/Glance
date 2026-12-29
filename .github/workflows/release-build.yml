@@ -84,7 +84,7 @@ jobs:
         env:
           MACOSX_DEPLOYMENT_TARGET: '11.0'
           CMAKE_OSX_DEPLOYMENT_TARGET: '11.0'
-        run: npm run tauri -- build --bundles all
+        run: npm run tauri -- build
 
       - name: Upload macOS installer
         if: runner.os == 'macOS'
