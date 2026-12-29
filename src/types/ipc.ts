@@ -151,8 +151,36 @@ export interface RecordingSnapshot {
   maxDurationSecs: number;
 }
 
+export type WhisperModelState =
+  | "not_initialized"
+  | "checking"
+  | "downloading"
+  | "loading"
+  | "ready"
+  | "error";
+
 export interface WhisperModelStatusPayload {
-  loaded: boolean;
+  state: WhisperModelState;
+  message: string;
+  downloadedBytes: number | null;
+  totalBytes: number | null;
+  progress: number | null;
+}
+
+export interface AppSettings {
+  welcomeAcknowledged: boolean;
+  setupCompleted: boolean;
+}
+
+export interface InteractionAnswerDeltaPayload {
+  operationId: string;
+  delta: string;
+}
+
+export interface WhisperModelDownloadProgressPayload {
+  downloadedBytes: number;
+  totalBytes: number;
+  progress: number;
 }
 
 export interface TranscriptionStartedPayload {

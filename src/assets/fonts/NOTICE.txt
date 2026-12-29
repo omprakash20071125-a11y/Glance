@@ -1,0 +1,61 @@
+Bundled Fonts and Icon Font Attribution
+=======================================
+
+All font and icon-font files in this directory are self-hosted and bundled locally by Vite.
+No font or icon font is fetched from Google Fonts or any external network at runtime.
+
+1. Hubot Sans
+   File: hubot-sans-latin-500-700.woff2
+   Upstream: https://github.com/github/hubot-sans
+   Source (official Google Fonts distribution, latin subset, weight 500..700):
+     https://fonts.googleapis.com/css2?family=Hubot+Sans:wght@500..700&display=swap
+     https://fonts.gstatic.com/s/hubotsans/v5/pe0-MIiULYxOvxVLbVwhONyy6zb7yFM9V5G3ibfb-VoWvZO2.woff2
+   SHA-256: 887b9396e8570216a1c158ea92f6a16d81ef35bead6076ba9a4e00a5768249bc
+   Copyright: Copyright 2021 The Hubot Sans Project Authors, with Reserved Font Name "Hubot".
+   License: SIL Open Font License, Version 1.1 (licenses/Hubot-Sans-OFL.txt).
+   Modification: None (unmodified official Google Fonts latin subset binary).
+
+2. Commissioner
+   File: commissioner-latin-400-600.woff2
+   Upstream: https://github.com/kosbarts/Commissioner
+   Source (official Google Fonts distribution, latin subset, weight 400..600):
+     https://fonts.googleapis.com/css2?family=Commissioner:wght@400..600&display=swap
+     https://fonts.gstatic.com/s/commissioner/v24/tDbw2o2WnlgI0FNDgduEk4jAhwgumbU1SVfU5BD8OuRL8OstC6KOhgvBYWSFJ-Mgdrgiju6fF8m0akXaaRg2_g.woff2
+   SHA-256: 737ec8f28006b815be5333598aa32b203005f5788c8e61b09090b944eac8b79c
+   Copyright: Copyright 2019 The Commissioner Project Authors.
+   License: SIL Open Font License, Version 1.1 (licenses/Commissioner-OFL.txt).
+   Modification: None (unmodified official Google Fonts latin subset binary).
+
+3. Reddit Mono
+   File: reddit-mono-latin-500.woff2
+   Upstream: https://github.com/reddit/redditsans
+   Source (official Google Fonts distribution, latin subset, weight 500):
+     https://fonts.googleapis.com/css2?family=Reddit+Mono:wght@500&display=swap
+     https://fonts.gstatic.com/s/redditmono/v5/oPWc_kRmmu4oQ88oo13o48DHbsqn28eR20vU8iYqdXPZ7bmAYSgl.woff2
+   SHA-256: 35a5fcb0490f81866a72924f80cb0144de9a8fcd64c9f245d72a01fa9b6bdf80
+   Copyright: Copyright (c) 2020-2023, Reddit, Inc. (https://github.com/reddit/redditsans).
+   License: SIL Open Font License, Version 1.1 (licenses/Reddit-Mono-OFL.txt, copied verbatim
+   from upstream google/fonts ofl/redditmono/OFL.txt).
+   Modification: None (unmodified official Google Fonts latin subset binary).
+
+4. Material Symbols Outlined (subsetted icon font)
+   File: material-symbols-outlined.woff2
+   Upstream: https://github.com/google/material-design-icons
+   Source (official Google Fonts variable woff2, axes opsz 20..48, wght 100..700, FILL 0..1, GRAD -50..200):
+     https://fonts.gstatic.com/s/materialsymbolsoutlined/v391/kJEhBvYX7BgnkSrUwT8OhrdQw4oELdPIeeII9v6oFsLjBuVY.woff2
+   SHA-256 (bundled subset): 0ad3ef9ff7ac9964eeea9ee682f7a6dd0eac1457cfc7670b8228b78a05c6b960
+   Copyright: Copyright 2026 Google LLC.
+   License: Apache License, Version 2.0 (licenses/Material-Symbols-LICENSE.txt).
+   Modification notice (per Apache 2.0 section 4b): This font file is a modified subset of the
+   Material Symbols Outlined variable font, reduced with fontTools to only the 8 glyph codepoints
+   used by the Glance Start Screen, with the FILL and wght variable axes preserved. Ligature
+   tables were removed; icons are rendered via their Private Use Area codepoints.
+   Retained codepoints:
+     arrow_forward    U+E5C8
+     auto_awesome     U+E65F
+     desktop_windows  U+E30C
+     lock             U+E88D
+     mic              U+E029
+     mic_off          U+E02B
+     pip              U+F64D
+     stop_circle      U+EF71

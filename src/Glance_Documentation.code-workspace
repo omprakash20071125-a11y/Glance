@@ -1,0 +1,13 @@
+{
+	"folders": [
+		{
+			"name": "Glance_Documentation",
+			"path": "../../../Downloads/Glance_Documentation"
+		},
+		{
+			"name": "Glance",
+			"path": ".."
+		}
+	],
+	"settings": {}
+}

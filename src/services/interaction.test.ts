@@ -18,6 +18,16 @@ vi.mock("./ipc", () => ({
 
 const invokeCommandMock = vi.mocked(invokeCommand);
 
+function readyWhisperStatus() {
+  return {
+    state: "ready",
+    message: "Whisper is ready.",
+    downloadedBytes: null,
+    totalBytes: null,
+    progress: null,
+  };
+}
+
 describe("interaction service", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -92,19 +102,25 @@ describe("interaction service", () => {
   });
 
   it("calls load_whisper_model with the supplied model path", async () => {
-    invokeCommandMock.mockResolvedValue({ loaded: true });
+    invokeCommandMock.mockResolvedValue(readyWhisperStatus());
     const res = await loadWhisperModel("/tmp/ggml-base.en.bin");
     expect(invokeCommandMock).toHaveBeenCalledWith("load_whisper_model", {
       modelPath: "/tmp/ggml-base.en.bin",
     });
-    expect(res.loaded).toBe(true);
+    expect(res.state).toBe("ready");
   });
 
   it("calls get_whisper_model_status", async () => {
-    invokeCommandMock.mockResolvedValue({ loaded: false });
+    invokeCommandMock.mockResolvedValue({
+      state: "checking",
+      message: "Checking speech recognition...",
+      downloadedBytes: null,
+      totalBytes: null,
+      progress: null,
+    });
     const res = await getWhisperModelStatus();
     expect(invokeCommandMock).toHaveBeenCalledWith("get_whisper_model_status");
-    expect(res.loaded).toBe(false);
+    expect(res.state).toBe("checking");
   });
 
   it("calls get_recording_state", async () => {

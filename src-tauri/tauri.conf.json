@@ -12,9 +12,25 @@
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "Glance",
         "width": 1000,
         "height": 700
+      },
+      {
+        "label": "palette",
+        "title": "Glance Palette",
+        "width": 575,
+        "height": 320,
+        "minWidth": 420,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "x": 0,
+        "y": 48
       }
     ],
     "security": {

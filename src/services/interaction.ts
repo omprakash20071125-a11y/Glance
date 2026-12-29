@@ -53,6 +53,10 @@ export async function getWhisperModelStatus(): Promise<WhisperModelStatusPayload
   return invokeCommand<WhisperModelStatusPayload>("get_whisper_model_status");
 }
 
+export async function initializeWhisperModel(): Promise<WhisperModelStatusPayload> {
+  return invokeCommand<WhisperModelStatusPayload>("initialize_whisper_model");
+}
+
 export async function submitInteractionQuestion(
   operationId: string,
   question: string,

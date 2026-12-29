@@ -1,0 +1,1041 @@
+@font-face {
+  font-family: "Hubot Sans";
+  src: url("./assets/fonts/hubot-sans-latin-500-700.woff2") format("woff2");
+  font-weight: 500 700;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Commissioner";
+  src: url("./assets/fonts/commissioner-latin-400-600.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Reddit Mono";
+  src: url("./assets/fonts/reddit-mono-latin-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Material Symbols Outlined";
+  src: url("./assets/fonts/material-symbols-outlined.woff2") format("woff2");
+  font-weight: 100 700;
+  font-style: normal;
+  font-display: block;
+}
+
+.welcome-screen {
+  --welcome-primary: #00668A;
+  --welcome-on-primary: #FFFFFF;
+  --welcome-primary-container: #38BDF8;
+  --welcome-on-primary-container: #004965;
+  --welcome-secondary: #3B6379;
+  --welcome-error: #BA1A1A;
+  --welcome-background: #F5FAFF;
+  --welcome-on-surface: #171C20;
+  --welcome-on-surface-variant: #3E484F;
+  --welcome-outline-variant: #BDC8D1;
+  --welcome-inverse-primary: #7BD0FF;
+  --welcome-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05);
+  --welcome-shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --welcome-shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --welcome-shadow-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  --welcome-transition-state: 120ms cubic-bezier(0.2, 0, 0, 1);
+
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 1024px;
+  margin: 0;
+  overflow: hidden;
+  background-color: #F5FAFF;
+  background-image: linear-gradient(
+    180deg,
+    #F5FAFF 0%,
+    rgba(227, 243, 255, 0.6) 50%,
+    rgba(123, 208, 255, 0.45) 100%
+  );
+  color: #171C20;
+  font-family: "Commissioner", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.welcome-screen ::selection {
+  background-color: rgba(56, 189, 248, 0.3);
+  color: inherit;
+}
+
+.welcome-screen button.welcome-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  margin: 0;
+  border-style: solid;
+  border-width: 1px;
+  font-family: "Commissioner", sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--welcome-transition-state),
+    border-color var(--welcome-transition-state),
+    color var(--welcome-transition-state),
+    opacity var(--welcome-transition-state),
+    box-shadow var(--welcome-transition-state);
+}
+
+.welcome-screen button.welcome-btn:active:not(:disabled) {
+  transform: none;
+}
+
+.welcome-screen button.welcome-btn:focus-visible {
+  outline: 2px solid #00668A;
+  outline-offset: 2px;
+}
+
+.welcome-screen button.welcome-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.welcome-screen .welcome-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 1em;
+  height: 1em;
+  font-family: "Material Symbols Outlined";
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  direction: ltr;
+  user-select: none;
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 20;
+}
+
+.welcome-screen .welcome-icon-filled {
+  font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 20;
+}
+
+.welcome-screen .welcome-glow-layer {
+  position: absolute;
+  inset: 33.3333% 0 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.welcome-screen .welcome-glow-blob {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  filter: blur(64px);
+}
+
+.welcome-screen .welcome-glow-blob-1 {
+  width: 920px;
+  height: 460px;
+  left: 50%;
+  bottom: -128px;
+  transform: translateX(-50%);
+  background: rgba(56, 189, 248, 0.35);
+}
+
+.welcome-screen .welcome-glow-blob-2 {
+  width: 560px;
+  height: 340px;
+  left: 33%;
+  bottom: -80px;
+  transform: translateX(-50%);
+  background: rgba(123, 208, 255, 0.55);
+}
+
+.welcome-screen .welcome-glow-blob-3 {
+  width: 520px;
+  height: 320px;
+  right: 25%;
+  bottom: -96px;
+  background: rgba(56, 189, 248, 0.4);
+}
+
+.welcome-screen .welcome-content {
+  position: relative;
+  z-index: 1;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.welcome-screen .welcome-main {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 48px 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.welcome-screen .welcome-container {
+  width: 100%;
+  max-width: 1152px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+}
+
+.welcome-screen .welcome-wordmark-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.welcome-screen .welcome-wordmark {
+  margin: 0;
+  font-family: "Hubot Sans", sans-serif;
+  font-size: 84px;
+  line-height: 90px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #171C20;
+}
+
+.welcome-screen .welcome-tagline {
+  margin: 0;
+  font-family: "Commissioner", sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: #3E484F;
+}
+
+.welcome-screen .welcome-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 32px;
+  row-gap: 32px;
+  align-items: start;
+  padding-top: 8px;
+}
+
+.welcome-screen .welcome-card-left {
+  grid-column: span 3;
+}
+
+.welcome-screen .welcome-center-column {
+  grid-column: span 6;
+  margin-top: 32px;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.welcome-screen .welcome-card-right {
+  grid-column: span 3;
+}
+
+.welcome-screen .welcome-feature-card {
+  width: 100%;
+  max-width: 320px;
+  margin: 0;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 24px;
+  box-shadow: var(--welcome-shadow-lg);
+  -webkit-backdrop-filter: blur(40px);
+  backdrop-filter: blur(40px);
+}
+
+.welcome-screen .welcome-feature-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.welcome-screen .welcome-feature-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.welcome-screen .welcome-feature-title {
+  margin: 0;
+  font-family: "Hubot Sans", sans-serif;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #171C20;
+}
+
+.welcome-screen .welcome-feature-subtitle {
+  margin: 0;
+  font-family: "Commissioner", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #00668A;
+}
+
+.welcome-screen .welcome-feature-icon {
+  font-size: 20px;
+  color: #00668A;
+}
+
+.welcome-screen .welcome-feature-body {
+  margin: 0;
+  font-family: "Commissioner", sans-serif;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: #3E484F;
+  text-wrap: pretty;
+}
+
+.welcome-screen section.welcome-palette {
+  position: relative;
+  width: 100%;
+  max-width: 576px;
+  margin: 0;
+  padding: 24px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid #FFFFFF;
+  border-radius: 32px;
+  box-shadow: var(--welcome-shadow-2xl);
+  -webkit-backdrop-filter: blur(40px);
+  backdrop-filter: blur(40px);
+}
+
+.welcome-screen .welcome-palette-bottom-glow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 64px;
+  background: linear-gradient(
+    0deg,
+    rgba(56, 189, 248, 0.25) 0%,
+    rgba(56, 189, 248, 0) 100%
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+.welcome-screen .welcome-palette-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.welcome-screen .welcome-palette-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.welcome-screen .welcome-palette-identity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.welcome-screen .welcome-palette-orb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #7BD0FF 0%, #38BDF8 50%, #00668A 100%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: var(--welcome-shadow-md);
+}
+
+.welcome-screen .welcome-palette-orb-icon {
+  font-size: 20px;
+  color: #FFFFFF;
+}
+
+.welcome-screen .welcome-palette-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.welcome-screen .welcome-palette-title {
+  margin: 0;
+  font-family: "Hubot Sans", sans-serif;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #171C20;
+  white-space: nowrap;
+}
+
+.welcome-screen .welcome-palette-status {
+  margin: 0;
+  font-family: "Commissioner", sans-serif;
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #3E484F;
+  white-space: nowrap;
+}
+
+.welcome-screen .welcome-waveform {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 40px;
+  padding: 0 16px;
+  gap: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  transition:
+    opacity var(--welcome-transition-state),
+    transform var(--welcome-transition-state);
+}
+
+.welcome-screen .welcome-waveform[data-state="muted"] {
+  opacity: 0.5;
+  transform: scaleY(0.35);
+}
+
+.welcome-screen .welcome-waveform[data-state="muted"] .welcome-wave-bar {
+  animation-play-state: paused;
+}
+
+.welcome-screen .welcome-wave-bar {
+  display: block;
+  flex-shrink: 0;
+  width: 4px;
+  border-radius: 9999px;
+  transform-origin: center;
+  animation: wavePulse 1.35s ease-in-out infinite;
+}
+
+.welcome-screen .welcome-wave-dot {
+  display: block;
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+@keyframes wavePulse {
+  0%, 100% {
+    transform: scaleY(0.45);
+    opacity: 0.65;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.welcome-screen button.welcome-mic-button {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.85);
+  border: 1px solid #FFFFFF;
+  box-shadow: var(--welcome-shadow-sm);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  flex-shrink: 0;
+}
+
+.welcome-screen button.welcome-mic-button:hover:not(:disabled) {
+  background-color: #FFFFFF;
+  border-color: #FFFFFF;
+}
+
+.welcome-screen .welcome-mic-icon {
+  font-size: 20px;
+  color: #00668A;
+}
+
+.welcome-screen .welcome-response-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 16px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(189, 200, 209, 0.4);
+}
+
+.welcome-screen .welcome-response-text {
+  min-width: 0;
+  font-family: "Commissioner", sans-serif;
+  font-size: 14px;
+  line-height: 21px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: #171C20;
+}
+
+.welcome-screen .welcome-kbd {
+  flex-shrink: 0;
+  font-family: "Reddit Mono", monospace;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: #3E484F;
+  background: none;
+  white-space: nowrap;
+}
+
+.welcome-screen .welcome-actions {
+  width: 100%;
+  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.welcome-screen button.welcome-primary-button {
+  width: 100%;
+  max-width: 448px;
+  padding: 16px 32px;
+  gap: 8px;
+  border: 0;
+  border-radius: 9999px;
+  background-color: #00668A;
+  color: #FFFFFF;
+  font-family: "Hubot Sans", sans-serif;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: 0;
+  box-shadow: var(--welcome-shadow-lg);
+}
+
+.welcome-screen button.welcome-primary-button:hover:not(:disabled) {
+  background-color: #004965;
+  border-color: transparent;
+}
+
+.welcome-screen .welcome-primary-icon {
+  font-size: 16px;
+  color: #FFFFFF;
+}
+
+.welcome-screen button.welcome-preview-pill {
+  margin: 16px 0 0;
+  padding: 4px 16px;
+  gap: 8px;
+  border: 1px solid #FFFFFF;
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.7);
+  color: #171C20;
+  font-family: "Commissioner", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  box-shadow: var(--welcome-shadow-sm);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+}
+
+.welcome-screen button.welcome-preview-pill:hover:not(:disabled) {
+  background-color: #FFFFFF;
+  border-color: #FFFFFF;
+}
+
+.welcome-screen .welcome-preview-icon {
+  font-size: 16px;
+  color: #00668A;
+}
+
+.welcome-screen .welcome-action-error {
+  margin: 12px 0 0;
+  font-family: "Commissioner", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #BA1A1A !important;
+  text-align: center;
+}
+
+.welcome-screen .welcome-footer {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin: 0;
+  padding: 0 24px 24px;
+}
+
+.welcome-screen .welcome-footer-pill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 8px 24px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: var(--welcome-shadow-md);
+  -webkit-backdrop-filter: blur(40px);
+  backdrop-filter: blur(40px);
+}
+
+.welcome-screen .welcome-footer-text {
+  font-family: "Commissioner", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #3E484F;
+  white-space: nowrap;
+}
+
+.welcome-screen .welcome-footer-divider {
+  display: block;
+  flex-shrink: 0;
+  width: 1px;
+  height: 16px;
+  background: #BDC8D1;
+}
+
+.welcome-screen button.welcome-stop-button {
+  padding: 4px 16px;
+  gap: 4px;
+  border: 1px solid rgba(189, 200, 209, 0.6);
+  border-radius: 9999px;
+  background-color: rgba(255, 255, 255, 0.9);
+  color: #171C20;
+  font-family: "Commissioner", sans-serif;
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.welcome-screen button.welcome-stop-button:hover:not(:disabled) {
+  background-color: rgba(227, 243, 255, 0.6);
+  border-color: rgba(189, 200, 209, 0.6);
+}
+
+.welcome-screen .welcome-stop-icon {
+  font-size: 16px;
+  color: #BA1A1A;
+}
+
+.welcome-screen .welcome-preview-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(23, 28, 32, 0.32);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.welcome-screen .welcome-preview-dialog {
+  width: 100%;
+  max-width: 648px;
+  margin: 0;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  border-radius: 24px;
+  background: #F5FAFF;
+  border: 1px solid #FFFFFF;
+  box-shadow: var(--welcome-shadow-2xl);
+  color: #171C20;
+  font-family: "Commissioner", sans-serif;
+}
+
+.welcome-screen .welcome-preview-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.welcome-screen .welcome-preview-dialog-title {
+  margin: 0;
+  font-family: "Hubot Sans", sans-serif;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #171C20;
+}
+
+.welcome-screen .welcome-preview-dialog-desc {
+  margin: 0;
+  font-family: "Commissioner", sans-serif;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 400;
+  color: #3E484F;
+}
+
+.welcome-screen button.welcome-dialog-close-button {
+  padding: 4px 16px;
+  gap: 8px;
+  border: 1px solid #BDC8D1;
+  border-radius: 9999px;
+  background-color: #FFFFFF;
+  color: #00668A;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.welcome-screen button.welcome-dialog-close-button:hover:not(:disabled) {
+  background-color: #E3F3FF;
+  border-color: #BDC8D1;
+}
+
+@media (max-width: 1023px) {
+  .welcome-screen .welcome-grid {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .welcome-screen .welcome-card-left {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .welcome-screen .welcome-center-column {
+    grid-column: 1;
+    grid-row: 2;
+    margin-top: 0;
+    max-width: 576px;
+  }
+
+  .welcome-screen .welcome-card-right {
+    grid-column: 1;
+    grid-row: 3;
+  }
+}
+
+@media (max-width: 767px) {
+  .welcome-screen .welcome-wordmark {
+    font-size: 32px;
+    line-height: 38px;
+  }
+}
+
+@media (max-width: 479px) {
+  .welcome-screen .welcome-main {
+    padding: 32px 16px;
+  }
+
+  .welcome-screen .welcome-palette-top-row,
+  .welcome-screen .welcome-response-strip,
+  .welcome-screen .welcome-footer-pill {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-screen .welcome-wave-bar {
+    animation: none !important;
+  }
+
+  .welcome-screen .welcome-waveform,
+  .welcome-screen button.welcome-btn {
+    transition: none !important;
+  }
+}
+
+.setup-screen {
+  min-height: 100vh;
+  padding: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, #ecf6ff 0%, #b5e2ff 100%);
+  color: #1b1d21;
+  font-family: "Commissioner", sans-serif;
+}
+
+.setup-screen > div {
+  width: 768px;
+  max-width: 100%;
+  border-radius: 32px;
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(40px);
+  box-shadow: 0 24px 64px rgba(0, 38, 64, 0.18);
+  overflow: hidden;
+}
+
+.setup-header {
+  position: relative;
+  height: 56px;
+  padding: 0 32px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid #e3e9ec;
+}
+
+.setup-header-dots {
+  display: flex;
+  gap: 8px;
+}
+
+.setup-header-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+.setup-header-dot:nth-child(1) { background: #cd5a57; }
+.setup-header-dot:nth-child(2) { background: #f4b35e; }
+.setup-header-dot:nth-child(3) { background: #518ca7; }
+
+.setup-title {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  font-family: "Hubot Sans", sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.setup-local-label {
+  margin-left: auto;
+  font-family: "Reddit Mono", monospace;
+  font-size: 12px;
+  font-weight: 500;
+  color: #00668a;
+}
+
+.setup-divider {
+  display: none;
+}
+
+.setup-main {
+  padding: 32px;
+}
+
+.setup-heading {
+  margin: 0 0 6px;
+  font-family: "Hubot Sans", sans-serif;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 30px;
+}
+
+.setup-os-switch {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  margin: 16px 0 20px;
+  border-radius: 999px;
+  border: 1px solid #bdc8d1;
+  background: #ffffff;
+}
+
+.setup-os-button {
+  padding: 4px 16px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #3e484f;
+  font-family: "Commissioner", sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.setup-os-button[aria-pressed="true"] {
+  background: #00668a;
+  color: #ffffff;
+}
+
+.setup-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.setup-screen .welcome-feature-card {
+  padding: 24px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 8px 28px rgba(0, 38, 64, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 180px;
+  box-sizing: border-box;
+}
+
+.setup-screen .welcome-feature-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.setup-screen .welcome-feature-title {
+  margin: 0;
+  font-family: "Hubot Sans", sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.setup-screen .welcome-feature-icon {
+  font-family: "Material Symbols Outlined", sans-serif;
+  font-size: 18px;
+  color: #00668a;
+}
+
+.setup-screen .welcome-feature-badge,
+.setup-shortcut-keycap {
+  align-self: flex-start;
+  padding: 4px 8px;
+  border-radius: 999px;
+  font-family: "Reddit Mono", monospace;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.setup-shortcut-keycap {
+  border: 1px solid #bdc8d1;
+  border-radius: 6px;
+}
+
+.setup-screen button.welcome-feature-action {
+  margin-top: auto;
+  align-self: flex-start;
+  padding: 4px 16px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid #bdc8d1;
+  background: #ffffff;
+  color: #00668a;
+  font-family: "Commissioner", sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.setup-engine-error,
+.setup-download-progress {
+  margin: 16px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fff4f4;
+  color: #ba1a1a;
+  font-size: 13px;
+}
+
+.setup-download-progress {
+  background: #e3f3ff;
+  color: #00668a;
+}
+
+.setup-footer {
+  padding: 0 32px 24px;
+}
+
+.setup-footer-divider {
+  height: 1px;
+  background: #e3e9ec;
+  margin-bottom: 16px;
+}
+
+.setup-btn-outline,
+.setup-btn-primary {
+  height: 38px;
+  padding: 0 20px;
+  border-radius: 999px;
+  font-family: "Hubot Sans", sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.setup-btn-outline {
+  border: 1px solid #bdc8d1;
+  background: transparent;
+  color: #3e484f;
+}
+
+.setup-btn-primary {
+  border: none;
+  background: #00668a;
+  color: #ffffff;
+}
+
+.setup-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.setup-screen button:focus-visible {
+  outline: 2px solid #00668a;
+  outline-offset: 2px;
+}
+
+@media (max-width: 639px) {
+  .setup-cards {
+    grid-template-columns: 1fr;
+  }
+}

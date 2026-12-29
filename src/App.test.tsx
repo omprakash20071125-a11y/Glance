@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   getInteractionState: vi.fn(),
   stopRecording: vi.fn(),
   getWhisperModelStatus: vi.fn(),
+  initializeWhisperModel: vi.fn(),
   loadWhisperModel: vi.fn(),
   submitInteractionQuestion: vi.fn(),
   captureMonitor: vi.fn(),
@@ -35,8 +36,19 @@ vi.mock("./services/interaction", () => ({
   getInteractionState: mocks.getInteractionState,
   stopRecording: mocks.stopRecording,
   getWhisperModelStatus: mocks.getWhisperModelStatus,
+  initializeWhisperModel: mocks.initializeWhisperModel,
   loadWhisperModel: mocks.loadWhisperModel,
   submitInteractionQuestion: mocks.submitInteractionQuestion,
+}));
+
+vi.mock("./services/settings", () => ({
+  getAppSettings: vi.fn(async () => ({
+    welcomeAcknowledged: true,
+    setupCompleted: true,
+  })),
+  acknowledgeWelcome: vi.fn(),
+  completeSetup: vi.fn(),
+  quitApplication: vi.fn(),
 }));
 
 vi.mock("./services/capture", () => ({
@@ -60,6 +72,20 @@ const preparedImage = {
   format: "png",
   byteLen: 123456,
 };
+
+function makeWhisperStatus(
+  state: string,
+  message: string,
+  progress: number | null = null,
+) {
+  return {
+    state,
+    message,
+    downloadedBytes: null,
+    totalBytes: null,
+    progress,
+  };
+}
 
 async function emitEvent<T>(name: string, payload: T) {
   const callback = eventCallbacks.get(name);
@@ -126,8 +152,16 @@ describe("App interaction lifecycle", () => {
       channels: 1,
       sampleRate: 44100,
     });
-    mocks.getWhisperModelStatus.mockResolvedValue({ loaded: false });
-    mocks.loadWhisperModel.mockResolvedValue({ loaded: true });
+    const readyStatus = {
+      state: "ready",
+      message: "Whisper is ready.",
+      downloadedBytes: null,
+      totalBytes: null,
+      progress: null,
+    };
+    mocks.getWhisperModelStatus.mockResolvedValue(readyStatus);
+    mocks.initializeWhisperModel.mockResolvedValue(readyStatus);
+    mocks.loadWhisperModel.mockResolvedValue(readyStatus);
     mocks.submitInteractionQuestion.mockResolvedValue({
       operationId: "cap_1",
       answer: "The screen shows a chart.",
@@ -492,114 +526,146 @@ describe("App interaction lifecycle", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("queries Whisper model status on initialization and shows not loaded", async () => {
+  it("queries Whisper model status on initialization and shows checking when not ready", async () => {
+    mocks.getWhisperModelStatus.mockResolvedValueOnce(
+      makeWhisperStatus("checking", "Checking speech recognition..."),
+    );
+    mocks.initializeWhisperModel.mockResolvedValueOnce(
+      makeWhisperStatus("loading", "Loading speech recognition..."),
+    );
+
     render(<App />);
     await waitForListeners();
 
     expect(mocks.getWhisperModelStatus).toHaveBeenCalledOnce();
-    expect(await screen.findByLabelText("Whisper model status")).toHaveTextContent("Status: Not loaded");
+    expect(mocks.initializeWhisperModel).toHaveBeenCalledOnce();
+    expect(
+      await screen.findByText("Preparing speech recognition..."),
+    ).toBeInTheDocument();
   });
 
-  it("displays an already-loaded Whisper model status from initialization", async () => {
-    mocks.getWhisperModelStatus.mockResolvedValueOnce({ loaded: true });
+  it("displays an already-ready Whisper status from initialization", async () => {
     render(<App />);
     await waitForListeners();
 
-    expect(await screen.findByLabelText("Whisper model status")).toHaveTextContent("Status: Loaded");
+    expect(await screen.findByText("Whisper is ready.")).toBeInTheDocument();
+    expect(mocks.initializeWhisperModel).not.toHaveBeenCalled();
   });
 
-  it("rejects an empty Whisper model path without calling the service", async () => {
-    render(<App />);
-    await waitForListeners();
-
-    fireEvent.click(screen.getByRole("button", { name: "Load Whisper Model" }));
-
-    expect(mocks.loadWhisperModel).not.toHaveBeenCalled();
-    expect(await screen.findByLabelText("Whisper model status")).toHaveTextContent("Status: Failed");
-    expect(screen.getByText("Model path cannot be empty.")).toBeInTheDocument();
-  });
-
-  it("loads a Whisper model with a trimmed path and shows loading then loaded status", async () => {
-    let resolveLoad!: (value: { loaded: boolean }) => void;
-    mocks.loadWhisperModel.mockImplementation(
-      () => new Promise((resolve) => { resolveLoad = resolve; }),
+  it("automatically initializes Whisper when status is not ready", async () => {
+    mocks.getWhisperModelStatus.mockResolvedValueOnce(
+      makeWhisperStatus("checking", "Checking speech recognition..."),
+    );
+    mocks.initializeWhisperModel.mockResolvedValueOnce(
+      makeWhisperStatus("ready", "Whisper is ready."),
     );
 
     render(<App />);
     await waitForListeners();
 
-    fireEvent.change(screen.getByLabelText("Whisper model path"), {
-      target: { value: "  /tmp/model.bin  " },
+    await waitFor(() => {
+      expect(mocks.initializeWhisperModel).toHaveBeenCalledOnce();
     });
-    fireEvent.click(screen.getByRole("button", { name: "Load Whisper Model" }));
-
-    expect(mocks.loadWhisperModel).toHaveBeenCalledWith("/tmp/model.bin");
-    expect(screen.getByRole("button", { name: "Loading Whisper Model..." })).toBeDisabled();
-    expect(screen.getByLabelText("Whisper model status")).toHaveTextContent("Status: Loading...");
-
-    await act(async () => { resolveLoad({ loaded: true }); });
-
-    expect(await screen.findByLabelText("Whisper model status")).toHaveTextContent("Status: Loaded");
-    expect(screen.getByRole("button", { name: "Load Whisper Model" })).not.toBeDisabled();
+    expect(await screen.findByText("Whisper is ready.")).toBeInTheDocument();
   });
 
-  it("prevents duplicate Whisper model load requests while one is in flight", async () => {
-    let resolveLoad!: (value: { loaded: boolean }) => void;
-    mocks.loadWhisperModel.mockImplementation(
-      () => new Promise((resolve) => { resolveLoad = resolve; }),
+  it("shows downloading progress from Whisper status events", async () => {
+    mocks.getWhisperModelStatus.mockResolvedValueOnce(
+      makeWhisperStatus("downloading", "Preparing speech recognition...", 12),
+    );
+    mocks.initializeWhisperModel.mockResolvedValueOnce(
+      makeWhisperStatus("downloading", "Preparing speech recognition...", 12),
     );
 
     render(<App />);
     await waitForListeners();
 
-    fireEvent.change(screen.getByLabelText("Whisper model path"), {
-      target: { value: "/tmp/model.bin" },
+    expect(await screen.findByText(/12%/)).toBeInTheDocument();
+
+    await emitEvent("whisper_model_download_progress", {
+      downloadedBytes: 500,
+      totalBytes: 1000,
+      progress: 50,
     });
-    fireEvent.click(screen.getByRole("button", { name: "Load Whisper Model" }));
-    fireEvent.click(screen.getByRole("button", { name: "Loading Whisper Model..." }));
 
-    expect(mocks.loadWhisperModel).toHaveBeenCalledTimes(1);
-
-    await act(async () => { resolveLoad({ loaded: true }); });
+    expect(await screen.findByText(/50%/)).toBeInTheDocument();
   });
 
-  it("shows a safe error when Whisper model loading fails and keeps the path for correction", async () => {
-    mocks.getWhisperModelStatus.mockResolvedValueOnce({ loaded: true });
-    mocks.loadWhisperModel.mockRejectedValueOnce(new GlanceIpcError({ code: "invalid_input", message: "Model file missing." }));
+  it("shows error and retries Whisper initialization on demand", async () => {
+    mocks.getWhisperModelStatus.mockResolvedValueOnce(
+      makeWhisperStatus("error", "Glance couldn't initialize speech recognition."),
+    );
+    mocks.initializeWhisperModel.mockResolvedValueOnce(
+      makeWhisperStatus("ready", "Whisper is ready."),
+    );
 
     render(<App />);
     await waitForListeners();
-    await screen.findByLabelText("Whisper model status");
 
-    const input = screen.getByLabelText("Whisper model path") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "/tmp/missing.bin" } });
-    fireEvent.click(screen.getByRole("button", { name: "Load Whisper Model" }));
+    expect(
+      await screen.findByText("Glance couldn't initialize speech recognition."),
+    ).toBeInTheDocument();
 
-    expect(await screen.findByText("invalid_input: Model file missing.")).toBeInTheDocument();
-    // Already-known loaded status remains correct after a failed load attempt.
-    expect(screen.getByLabelText("Whisper model status")).toHaveTextContent("Status: Loaded");
-    expect(input.value).toBe("/tmp/missing.bin");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() => {
+      expect(mocks.initializeWhisperModel).toHaveBeenCalledOnce();
+    });
+    expect(await screen.findByText("Whisper is ready.")).toBeInTheDocument();
   });
 
-  it("shows failed status and error when loading fails with no model already loaded", async () => {
-    mocks.loadWhisperModel.mockRejectedValueOnce(new Error("model unavailable"));
+  it("prevents duplicate Whisper retry requests while one is in flight", async () => {
+    let resolveInit!: (value: ReturnType<typeof makeWhisperStatus>) => void;
+    mocks.getWhisperModelStatus.mockResolvedValueOnce(
+      makeWhisperStatus("error", "Glance couldn't initialize speech recognition."),
+    );
+    mocks.initializeWhisperModel.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveInit = resolve;
+        }),
+    );
 
     render(<App />);
     await waitForListeners();
-    await screen.findByLabelText("Whisper model status");
 
-    fireEvent.change(screen.getByLabelText("Whisper model path"), { target: { value: "/tmp/missing.bin" } });
-    fireEvent.click(screen.getByRole("button", { name: "Load Whisper Model" }));
+    await screen.findByRole("button", { name: "Try again" });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Trying..." }));
 
-    expect(await screen.findByText("Failed to load Whisper model.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Whisper model status")).toHaveTextContent("Status: Failed");
-    expect((screen.getByLabelText("Whisper model path") as HTMLInputElement).value).toBe("/tmp/missing.bin");
+    expect(mocks.initializeWhisperModel).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveInit(makeWhisperStatus("ready", "Whisper is ready."));
+    });
+
+    expect(await screen.findByText("Whisper is ready.")).toBeInTheDocument();
+  });
+
+  it("shows a safe error when Whisper initialization IPC fails", async () => {
+    mocks.getWhisperModelStatus.mockResolvedValueOnce(
+      makeWhisperStatus("checking", "Checking speech recognition..."),
+    );
+    mocks.initializeWhisperModel.mockRejectedValueOnce(
+      new GlanceIpcError({
+        code: "whisper_model_unavailable",
+        message: "Model file missing.",
+      }),
+    );
+
+    render(<App />);
+    await waitForListeners();
+
+    expect(await screen.findByText("Model file missing.")).toBeInTheDocument();
   });
 
   it("does not update state from initial Whisper status after unmount", async () => {
-    let resolveStatus!: (value: { loaded: boolean }) => void;
+    let resolveStatus!: (value: ReturnType<typeof makeWhisperStatus>) => void;
     mocks.getWhisperModelStatus.mockImplementation(
-      () => new Promise((resolve) => { resolveStatus = resolve; }),
+      () =>
+        new Promise((resolve) => {
+          resolveStatus = resolve;
+        }),
     );
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -607,27 +673,9 @@ describe("App interaction lifecycle", () => {
     await waitForListeners();
     unmount();
 
-    await act(async () => { resolveStatus({ loaded: true }); });
-
-    expect(consoleError).not.toHaveBeenCalled();
-    consoleError.mockRestore();
-  });
-
-  it("does not update state from a Whisper model load after unmount", async () => {
-    let resolveLoad!: (value: { loaded: boolean }) => void;
-    mocks.loadWhisperModel.mockImplementation(
-      () => new Promise((resolve) => { resolveLoad = resolve; }),
-    );
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    const { unmount } = render(<App />);
-    await waitForListeners();
-
-    fireEvent.change(screen.getByLabelText("Whisper model path"), { target: { value: "/tmp/model.bin" } });
-    fireEvent.click(screen.getByRole("button", { name: "Load Whisper Model" }));
-    unmount();
-
-    await act(async () => { resolveLoad({ loaded: true }); });
+    await act(async () => {
+      resolveStatus(makeWhisperStatus("ready", "Whisper is ready."));
+    });
 
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
@@ -796,8 +844,16 @@ describe("App Ollama submission", () => {
       channels: 1,
       sampleRate: 44100,
     });
-    mocks.getWhisperModelStatus.mockResolvedValue({ loaded: false });
-    mocks.loadWhisperModel.mockResolvedValue({ loaded: true });
+    const readyStatus = {
+      state: "ready",
+      message: "Whisper is ready.",
+      downloadedBytes: null,
+      totalBytes: null,
+      progress: null,
+    };
+    mocks.getWhisperModelStatus.mockResolvedValue(readyStatus);
+    mocks.initializeWhisperModel.mockResolvedValue(readyStatus);
+    mocks.loadWhisperModel.mockResolvedValue(readyStatus);
     mocks.submitInteractionQuestion.mockResolvedValue({
       operationId: "cap_1",
       answer: "The screen shows a chart.",

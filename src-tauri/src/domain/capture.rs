@@ -153,10 +153,33 @@ pub struct RecordingSnapshot {
     pub max_duration_secs: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WhisperModelState {
+    NotInitialized,
+    Checking,
+    Downloading,
+    Loading,
+    Ready,
+    Error,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WhisperModelStatusPayload {
-    pub loaded: bool,
+    pub state: WhisperModelState,
+    pub message: String,
+    pub downloaded_bytes: Option<u64>,
+    pub total_bytes: Option<u64>,
+    pub progress: Option<f32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WhisperModelDownloadProgressPayload {
+    pub downloaded_bytes: u64,
+    pub total_bytes: u64,
+    pub progress: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
