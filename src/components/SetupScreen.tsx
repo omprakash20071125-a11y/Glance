@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 
-import { initializeWhisperModel } from "../services/interaction";
+import { getOllamaStatus, initializeWhisperModel } from "../services/interaction";
 import { GlanceIpcError } from "../services/ipc";
 import { checkMicrophoneAccess, checkScreenAccess } from "../services/settings";
 import type {
+  OllamaStatusPayload,
   WhisperModelDownloadProgressPayload,
   WhisperModelStatusPayload,
 } from "../types/ipc";
@@ -15,6 +16,12 @@ export interface SetupScreenProps {
 }
 
 type PermissionState = "unchecked" | "checking" | "ready" | "no_access";
+type OllamaSetupState =
+  | "unchecked"
+  | "checking"
+  | "ready"
+  | "unreachable"
+  | "model_missing";
 
 const ICONS = {
   desktopWindows: "\uE30C",
@@ -55,9 +62,10 @@ function permissionBadge(state: PermissionState): string {
 }
 
 function permissionColor(state: PermissionState): string {
-  if (state === "ready") return "#00668A";
-  if (state === "no_access") return "#BA1A1A";
-  return "#3E484F";
+  if (state === "ready") return "setup-badge-green";
+  if (state === "no_access") return "setup-badge-red";
+  if (state === "checking") return "setup-badge-blue";
+  return "setup-badge-neutral";
 }
 
 function engineBadge(status: WhisperModelStatusPayload): string {
@@ -77,66 +85,97 @@ function engineBadge(status: WhisperModelStatusPayload): string {
   }
 }
 
+function ollamaBadge(state: OllamaSetupState): string {
+  switch (state) {
+    case "ready":
+      return "Ready";
+    case "checking":
+      return "Checking...";
+    case "unreachable":
+      return "Ollama unavailable";
+    case "model_missing":
+      return "Model missing";
+    default:
+      return "Not checked";
+  }
+}
+
+function ollamaColor(state: OllamaSetupState): string {
+  if (state === "ready") return "setup-badge-green";
+  if (state === "unreachable" || state === "model_missing") return "setup-badge-red";
+  if (state === "checking") return "setup-badge-blue";
+  return "setup-badge-neutral";
+}
+
+function ollamaInstruction(state: OllamaSetupState): string | null {
+  switch (state) {
+    case "unreachable":
+      return "Install Ollama from https://ollama.com, start the Ollama server, then check again.";
+    case "model_missing":
+      return "Run ollama pull llava:latest in your terminal, then check again.";
+    case "ready":
+      return "Ollama is running and llava:latest is available.";
+    default:
+      return null;
+  }
+}
+
 function Card({
   title,
+  description,
   icon,
   badgeText,
   badgeColor,
   actionLabel,
   actionOnClick,
-  keycap = false,
 }: {
   title: string;
+  description: string;
   icon: string;
   badgeText: string;
   badgeColor: string;
   actionLabel: string;
   actionOnClick: () => void;
-  keycap?: boolean;
 }) {
   return (
-    <article className="welcome-feature-card">
-      <div className="welcome-feature-header">
-        <div className="welcome-feature-heading">
-          <h2 className="welcome-feature-title">{title}</h2>
-          <span className="welcome-feature-icon" aria-hidden="true">
-            {icon}
+    <article className="setup-card">
+      <div className="setup-card-header">
+        <div className="setup-card-left">
+          <span className="setup-card-icon-wrap" aria-hidden="true">
+            <span className="setup-card-icon">{icon}</span>
           </span>
+          <div className="setup-card-title-block">
+            <h2 className="setup-card-title">{title}</h2>
+            <p className="setup-card-description">{description}</p>
+          </div>
         </div>
+        <span className={`setup-badge ${badgeColor}`} aria-live="polite">
+          <span className="setup-badge-dot" aria-hidden="true" />
+          {badgeText}
+        </span>
       </div>
-      <div
-        className={keycap ? "setup-shortcut-keycap" : "welcome-feature-badge"}
-        aria-live="polite"
-        style={{
-          backgroundColor: keycap ? "#FFFFFF" : badgeColor,
-          color: keycap ? "#1B1D21" : "#FFFFFF",
-        }}
-      >
-        {badgeText}
+      <div className="setup-card-action-row">
+        <button type="button" className="setup-card-action" onClick={actionOnClick}>
+          {actionLabel}
+        </button>
       </div>
-      <button
-        type="button"
-        className="welcome-feature-action"
-        onClick={actionOnClick}
-      >
-        {actionLabel}
-      </button>
     </article>
   );
 }
 
 export function SetupScreen({ onBack, onFinish }: SetupScreenProps) {
   const [os, setOS] = useState<"macOS" | "Windows" | "Linux">("macOS");
-  const [screenReady, setScreenReady] = useState<PermissionState>("unchecked");
-  const [micReady, setMicReady] = useState<PermissionState>("unchecked");
+  const [screenReady, setScreenReady] = useState<PermissionState>("checking");
+  const [micReady, setMicReady] = useState<PermissionState>("checking");
   const [engineStatus, setEngineStatus] =
     useState<WhisperModelStatusPayload>(CHECKING_STATUS);
   const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
+  const [ollamaStatus, setOllamaStatus] = useState<OllamaSetupState>("checking");
+  const [ollamaMessage, setOllamaMessage] = useState<string | null>(null);
   const mountedRef = useRef(true);
+  const ollamaCheckSeqRef = useRef(0);
 
-  const verifyScreenAccess = useCallback(async (): Promise<void> => {
-    setScreenReady("checking");
-
+  const runScreenAccessCheck = useCallback(async (): Promise<void> => {
     try {
       const granted = await checkScreenAccess();
       if (!mountedRef.current) return;
@@ -146,9 +185,12 @@ export function SetupScreen({ onBack, onFinish }: SetupScreenProps) {
     }
   }, []);
 
-  const testMic = useCallback(async (): Promise<void> => {
-    setMicReady("checking");
+  const verifyScreenAccess = useCallback((): void => {
+    setScreenReady("checking");
+    void runScreenAccessCheck();
+  }, [runScreenAccessCheck]);
 
+  const runMicCheck = useCallback(async (): Promise<void> => {
     try {
       const granted = await checkMicrophoneAccess();
       if (!mountedRef.current) return;
@@ -158,10 +200,12 @@ export function SetupScreen({ onBack, onFinish }: SetupScreenProps) {
     }
   }, []);
 
-  const initializeEngine = useCallback(async (): Promise<void> => {
-    setEngineStatus(CHECKING_STATUS);
-    setDownloadProgress(null);
+  const testMic = useCallback((): void => {
+    setMicReady("checking");
+    void runMicCheck();
+  }, [runMicCheck]);
 
+  const runInitializeEngine = useCallback(async (): Promise<void> => {
     try {
       const status = await initializeWhisperModel();
       if (!mountedRef.current) return;
@@ -179,6 +223,53 @@ export function SetupScreen({ onBack, onFinish }: SetupScreenProps) {
       );
     }
   }, []);
+
+  const initializeEngine = useCallback((): void => {
+    setEngineStatus(CHECKING_STATUS);
+    setDownloadProgress(null);
+    void runInitializeEngine();
+  }, [runInitializeEngine]);
+
+  const runOllamaCheck = useCallback(async (): Promise<void> => {
+    const seq = ++ollamaCheckSeqRef.current;
+
+    try {
+      const status: OllamaStatusPayload = await getOllamaStatus();
+      if (!mountedRef.current || seq !== ollamaCheckSeqRef.current) return;
+
+      if (status.reachable && status.modelAvailable) {
+        setOllamaStatus("ready");
+        setOllamaMessage(null);
+      } else if (status.reachable) {
+        setOllamaStatus("model_missing");
+        setOllamaMessage(null);
+      } else {
+        setOllamaStatus("unreachable");
+        setOllamaMessage(null);
+      }
+    } catch (caught) {
+      if (!mountedRef.current || seq !== ollamaCheckSeqRef.current) return;
+
+      const code = caught instanceof GlanceIpcError ? caught.code : null;
+      if (code === "no_eligible_vision_model") {
+        setOllamaStatus("model_missing");
+        setOllamaMessage(null);
+        return;
+      }
+
+      // get_ollama_status reports unreachable server as an error (ollama_unavailable).
+      setOllamaStatus("unreachable");
+      setOllamaMessage(
+        caught instanceof GlanceIpcError ? caught.message : "Local Ollama server is unavailable.",
+      );
+    }
+  }, []);
+
+  const checkOllama = useCallback((): void => {
+    setOllamaStatus("checking");
+    setOllamaMessage(null);
+    void runOllamaCheck();
+  }, [runOllamaCheck]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -225,28 +316,109 @@ export function SetupScreen({ onBack, onFinish }: SetupScreenProps) {
     }
 
     void setupListeners();
-    void verifyScreenAccess();
-    void testMic();
-    void initializeEngine();
+
+    void checkScreenAccess().then(
+      (granted) => {
+        if (disposed || !mountedRef.current) return;
+        setScreenReady(granted ? "ready" : "no_access");
+      },
+      () => {
+        if (disposed || !mountedRef.current) return;
+        setScreenReady("no_access");
+      },
+    );
+
+    void checkMicrophoneAccess().then(
+      (granted) => {
+        if (disposed || !mountedRef.current) return;
+        setMicReady(granted ? "ready" : "no_access");
+      },
+      () => {
+        if (disposed || !mountedRef.current) return;
+        setMicReady("no_access");
+      },
+    );
+
+    void initializeWhisperModel().then(
+      (status) => {
+        if (disposed || !mountedRef.current) return;
+        setEngineStatus(normalizeStatus(status));
+      },
+      (caught: unknown) => {
+        if (disposed || !mountedRef.current) return;
+        setEngineStatus(
+          normalizeStatus({
+            state: "error",
+            message:
+              caught instanceof GlanceIpcError
+                ? caught.message
+                : "Glance couldn't initialize speech recognition.",
+          }),
+        );
+      },
+    );
+
+    const ollamaSeq = ++ollamaCheckSeqRef.current;
+    void getOllamaStatus().then(
+      (status: OllamaStatusPayload) => {
+        if (disposed || !mountedRef.current || ollamaSeq !== ollamaCheckSeqRef.current) return;
+
+        if (status.reachable && status.modelAvailable) {
+          setOllamaStatus("ready");
+          setOllamaMessage(null);
+        } else if (status.reachable) {
+          setOllamaStatus("model_missing");
+          setOllamaMessage(null);
+        } else {
+          setOllamaStatus("unreachable");
+          setOllamaMessage(null);
+        }
+      },
+      (caught: unknown) => {
+        if (disposed || !mountedRef.current || ollamaSeq !== ollamaCheckSeqRef.current) return;
+
+        const code = caught instanceof GlanceIpcError ? caught.code : null;
+        if (code === "no_eligible_vision_model") {
+          setOllamaStatus("model_missing");
+          setOllamaMessage(null);
+          return;
+        }
+
+        // get_ollama_status reports unreachable server as an error (ollama_unavailable).
+        setOllamaStatus("unreachable");
+        setOllamaMessage(
+          caught instanceof GlanceIpcError ? caught.message : "Local Ollama server is unavailable.",
+        );
+      },
+    );
 
     return () => {
       disposed = true;
       unlistenCallbacks.forEach((unlisten) => unlisten());
     };
-  }, [initializeEngine, testMic, verifyScreenAccess]);
+  }, []);
 
   const canFinish =
     screenReady === "ready" &&
     micReady === "ready" &&
-    engineStatus.state === "ready";
+    engineStatus.state === "ready" &&
+    ollamaStatus === "ready";
 
   const shortcut =
     os === "macOS" ? "⌘ + Shift + S" : "Ctrl + Shift + S";
+  const engineBadgeColor =
+    engineStatus.state === "ready"
+      ? "setup-badge-green"
+      : engineStatus.state === "error"
+        ? "setup-badge-red"
+        : engineStatus.state === "checking" || engineStatus.state === "downloading" || engineStatus.state === "loading"
+          ? "setup-badge-blue"
+          : "setup-badge-neutral";
 
   return (
     <div className="setup-screen">
       <header className="setup-header">
-        <div className="setup-header-dots">
+        <div className="setup-header-dots" aria-hidden="true">
           <span className="setup-header-dot" />
           <span className="setup-header-dot" />
           <span className="setup-header-dot" />
@@ -257,11 +429,12 @@ export function SetupScreen({ onBack, onFinish }: SetupScreenProps) {
       </header>
 
       <main className="setup-main">
-        <h2 className="setup-heading">
-          Configure Local Screen &amp; Voice
-        </h2>
+        <h2 className="setup-heading">Configure Local Screen &amp; Voice</h2>
+        <p className="setup-subheading">
+          Set up the local permissions and models Glance needs. Everything stays on your device.
+        </p>
 
-        <div className="setup-os-switch">
+        <div className="setup-os-switch" aria-label="Operating system">
           {(["macOS", "Windows", "Linux"] as const).map((option) => (
             <button
               key={option}
@@ -278,6 +451,7 @@ export function SetupScreen({ onBack, onFinish }: SetupScreenProps) {
         <div className="setup-cards">
           <Card
             title="Screen Capture"
+            description="Allow Glance to capture the active window when you ask a question."
             icon={ICONS.desktopWindows}
             badgeText={permissionBadge(screenReady)}
             badgeColor={permissionColor(screenReady)}
@@ -287,6 +461,7 @@ export function SetupScreen({ onBack, onFinish }: SetupScreenProps) {
 
           <Card
             title="Microphone"
+            description="Allow local voice input so Glance can transcribe your question."
             icon={ICONS.mic}
             badgeText={permissionBadge(micReady)}
             badgeColor={permissionColor(micReady)}
@@ -296,31 +471,46 @@ export function SetupScreen({ onBack, onFinish }: SetupScreenProps) {
 
           <Card
             title="Local On-Device Engine"
+            description="Whisper runs locally for speech recognition. No audio leaves your Mac."
             icon={ICONS.memory}
             badgeText={engineBadge(engineStatus)}
-            badgeColor={
-              engineStatus.state === "ready"
-                ? "#00668A"
-                : engineStatus.state === "error"
-                  ? "#BA1A1A"
-                  : "#3E484F"
-            }
-            actionLabel={
-              engineStatus.state === "ready" ? "Ready" : "Initialize"
-            }
+            badgeColor={engineBadgeColor}
+            actionLabel={engineStatus.state === "ready" ? "Ready" : "Initialize"}
             actionOnClick={() => void initializeEngine()}
           />
 
           <Card
-            title="Desktop Shortcut"
-            icon={ICONS.keyboard}
-            badgeText={shortcut}
-            badgeColor="#00668A"
-            actionLabel="Works over any app"
-            actionOnClick={() => {}}
-            keycap
+            title="Ollama (Local AI)"
+            description="Local vision model used to answer questions about your screen."
+            icon={ICONS.memory}
+            badgeText={ollamaBadge(ollamaStatus)}
+            badgeColor={ollamaColor(ollamaStatus)}
+            actionLabel={ollamaStatus === "checking" ? "Checking..." : "Check Ollama"}
+            actionOnClick={() => void checkOllama()}
           />
         </div>
+
+        <article className="setup-card setup-shortcut-card" style={{ marginTop: 16 }}>
+          <div className="setup-card-header">
+            <div className="setup-card-left">
+              <span className="setup-card-icon-wrap" aria-hidden="true">
+                <span className="setup-card-icon">{ICONS.keyboard}</span>
+              </span>
+              <div className="setup-card-title-block">
+                <h2 className="setup-card-title">Desktop Shortcut</h2>
+                <p className="setup-card-description">Summon Glance over any app when you need it.</p>
+              </div>
+            </div>
+            <span className="setup-badge setup-badge-green" aria-live="polite">
+              <span className="setup-badge-dot" aria-hidden="true" />
+              Ready
+            </span>
+          </div>
+          <div className="setup-shortcut-row">
+            <kbd className="setup-kbd">{shortcut}</kbd>
+            <span className="setup-shortcut-note">Works over any app</span>
+          </div>
+        </article>
 
         {engineStatus.state === "error" && engineStatus.message && (
           <p className="setup-engine-error" role="status">
@@ -333,21 +523,30 @@ export function SetupScreen({ onBack, onFinish }: SetupScreenProps) {
             Downloading model... {Math.round(downloadProgress)}%
           </p>
         )}
+
+        {ollamaInstruction(ollamaStatus) && (
+          <p className="setup-engine-error" role="status">
+            {ollamaMessage ? `${ollamaMessage} ` : ""}
+            {ollamaInstruction(ollamaStatus)}
+          </p>
+        )}
+
+        {!canFinish && (
+          <p className="setup-engine-error" role="status">
+            Finish is available when Screen Capture, Microphone, Whisper, and Ollama (llava:latest) are ready.
+          </p>
+        )}
       </main>
 
       <footer className="setup-footer">
-        <div className="setup-footer-divider" />
-        <div style={{ display: "flex", gap: "8px" }}>
-          <button
-            type="button"
-            className="setup-btn-outline"
-            onClick={() => void onBack()}
-          >
+        <p className="setup-footer-note">You can change permissions later in your system settings.</p>
+        <div className="setup-footer-actions">
+          <button type="button" className="setup-btn setup-btn-secondary" onClick={() => void onBack()}>
             Back
           </button>
           <button
             type="button"
-            className="setup-btn-primary"
+            className="setup-btn setup-btn-primary"
             disabled={!canFinish}
             onClick={() => void onFinish()}
           >

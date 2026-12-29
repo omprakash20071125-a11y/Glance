@@ -850,8 +850,14 @@ export function MainExperience() {
     }
   };
 
+  const canSubmit =
+    !!prepared &&
+    prepared.operationId === activeOperationId &&
+    !submissionInProgress &&
+    !isTranscribing;
+
   const interactionPresentation = (
-    <>
+    <div style={{ display: "grid", gap: 18 }}>
       {activeOperationId && (
         <InteractionOrb
           operationId={activeOperationId}
@@ -862,70 +868,98 @@ export function MainExperience() {
         />
       )}
 
-      {prepared ? (
-        <p>
-          Prepared: op={prepared.operationId}, image={prepared.width}x
-          {prepared.height}, format={prepared.format}, bytes={prepared.byteLen}
-        </p>
-      ) : activeOperationId ? (
-        <p role="status">Preparing screenshot in background...</p>
+      {activeOperationId && !prepared && !interactionError ? (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--text-muted, #aeb7c6)", fontSize: 13 }} role="status">
+          <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 999, background: "#7cc7f3", boxShadow: "0 0 0 4px rgba(124,199,243,0.1)", flexShrink: 0 }} />
+          <span>Preparing your screen in the background…</span>
+        </div>
       ) : null}
 
-      {interactionError && <p role="alert">{interactionError}</p>}
+      {prepared && activeOperationId ? (
+        <p style={{ margin: 0, fontSize: 12, color: "var(--text-subtle, #7f8a9a)", fontFamily: "var(--font-mono, ui-monospace, Menlo, monospace)" }}>
+          Screenshot ready · {prepared.width}×{prepared.height}
+        </p>
+      ) : null}
 
       {activeOperationId && (
         <div
           role="region"
           aria-label="Transcript"
           style={{
-            marginTop: 12,
-            borderTop: "1px solid #ccc",
-            paddingTop: 12,
+            marginTop: 2,
+            padding: "20px 20px 18px",
+            borderRadius: 18,
+            border: "1px solid rgba(255,255,255,0.08)",
+            background: "rgba(14,17,22,0.36)",
           }}
         >
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginBottom: 12 }}>
+            <div>
+              <p style={{ margin: 0, fontSize: 11, fontWeight: 650, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--text-subtle, #7f8a9a)", fontFamily: "var(--font-mono, ui-monospace, Menlo, monospace)" }}>
+                Your question
+              </p>
+              <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--text-muted, #aeb7c6)" }}>
+                {isTranscribing ? "Transcribing your voice locally." : hasTranscriptError ? "Transcription couldn't be completed." : transcript ? "Review and edit before sending." : "Waiting for your question."}
+              </p>
+            </div>
+          </div>
+
           {isTranscribing ? (
-            <p>Transcribing...</p>
+            <p style={{ margin: 0, color: "var(--text-muted, #aeb7c6)", fontSize: 14 }} role="status">Transcribing…</p>
           ) : hasTranscriptError ? (
-            <p role="alert">{transcriptErrorMessage}</p>
+            <p role="alert" style={{ margin: 0, color: "#f2a9a9", fontSize: 13, lineHeight: 1.6 }}>{transcriptErrorMessage}</p>
           ) : transcript !== "" ? (
             <>
-              <p>
-                <strong>Transcript:</strong> {" "}
-                <textarea
-                  value={transcript}
-                  onChange={(e) =>
-                    setTranscript(e.target.value)
-                  }
-                  rows={4}
-                  disabled={isTranscribing || answer !== null}
-                  aria-label="Edited transcript"
-                />
-              </p>
+              <label htmlFor="glance-transcript" style={{ display: "block", margin: "0 0 8px", fontSize: 13, color: "var(--text-muted, #aeb7c6)" }}>
+                Transcript
+              </label>
+              <textarea
+                id="glance-transcript"
+                value={transcript}
+                onChange={(e) =>
+                  setTranscript(e.target.value)
+                }
+                rows={4}
+                disabled={isTranscribing || answer !== null}
+                aria-label="Edited transcript"
+                style={{
+                  width: "100%",
+                  padding: "13px 14px",
+                  borderRadius: 12,
+                  border: "1px solid rgba(255,255,255,0.1)",
+                  background: "rgba(24,28,36,0.72)",
+                  color: "var(--text, #f3f5f8)",
+                  fontSize: 14,
+                  lineHeight: 1.65,
+                  resize: "vertical",
+                }}
+              />
               {submissionInProgress && (
-                <p role="status">Getting answer...</p>
+                <p role="status" style={{ margin: "12px 0 0", fontSize: 13, color: "var(--text-muted, #aeb7c6)" }}>Getting answer…</p>
               )}
               {submissionError && (
-                <p role="alert">{submissionError}</p>
+                <p role="alert" style={{ margin: "12px 0 0", fontSize: 13, lineHeight: 1.6, color: "#f2a9a9" }}>{submissionError}</p>
               )}
               {answer !== null && (
                 <div
                   role="region"
                   aria-label="Glance answer"
                   style={{
-                    marginTop: 12,
-                    padding: 12,
-                    borderLeft: "3px solid #4a90d9",
-                    backgroundColor: "#f5f8fc",
+                    marginTop: 16,
+                    padding: "16px 18px",
+                    borderRadius: 14,
+                    border: "1px solid rgba(124,199,243,0.16)",
+                    background: "rgba(124,199,243,0.05)",
                     whiteSpace: "pre-wrap",
                   }}
                 >
-                  <p>
-                    <strong>Glance answer:</strong>
+                  <p style={{ margin: 0, fontSize: 11, fontWeight: 650, letterSpacing: "0.1em", textTransform: "uppercase", color: "var(--accent, #7cc7f3)", fontFamily: "var(--font-mono, ui-monospace, Menlo, monospace)" }}>
+                    Answer
                   </p>
-                  <p>{answer}</p>
+                  <p style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.75, color: "var(--text, #f3f5f8)" }}>{answer}</p>
                 </div>
               )}
-              <div style={{ marginTop: 12 }}>
+              <div style={{ marginTop: 16, display: "flex", gap: 10, flexWrap: "wrap" }}>
                 {answer !== null ? (
                   <button
                     type="button"
@@ -939,18 +973,14 @@ export function MainExperience() {
                     <button
                       type="button"
                       onClick={() => void handleTranscriptSubmit()}
-                      disabled={
-                        submissionInProgress ||
-                        isTranscribing ||
-                        !prepared ||
-                        prepared.operationId !== activeOperationId
-                      }
+                      disabled={!canSubmit}
+                      style={!canSubmit ? undefined : { background: "var(--accent-strong, #4ea9dc)", color: "#08131a", borderColor: "transparent" }}
                     >
                       {submissionInProgress
                         ? "Getting answer..."
                         : !prepared || prepared.operationId !== activeOperationId
                           ? "Waiting for screenshot..."
-                          : "Submit"}
+                          : "Ask Glance"}
                     </button>
                     <button
                       type="button"
@@ -963,10 +993,12 @@ export function MainExperience() {
                 )}
               </div>
             </>
-          ) : null}
+          ) : (
+            <p style={{ margin: 0, fontSize: 13, color: "var(--text-subtle, #7f8a9a)" }}>Your transcribed question will appear here.</p>
+          )}
         </div>
       )}
-    </>
+    </div>
   );
 
   return (
@@ -974,98 +1006,137 @@ export function MainExperience() {
       {(import.meta.env.DEV || !activeOperationId) && <HomeScreen />}
 
       {!import.meta.env.DEV && !activeOperationId && (
-        <WhisperStatus
-          status={whisperStatus}
-          retryInProgress={whisperRetryInProgress}
-          onRetry={() => void handleRetryWhisperModel()}
-        />
-      )}
-
-      {!import.meta.env.DEV && activeOperationId && (
-        <main className="interaction-shell">
-          {interactionPresentation}
-          {error && <p role="alert">{error}</p>}
-        </main>
-      )}
-
-      {import.meta.env.DEV && (
-        <main className="dev-shell">
-          <h2 className="dev-shell-heading">Development controls</h2>
-
-          <section aria-labelledby="interaction-heading">
-            <h2 id="interaction-heading">Interaction (M2)</h2>
-
-            <p>Global shortcut: CommandOrControl + Shift + S</p>
-
+        <main className="interaction-shell" style={{ paddingTop: 0, marginTop: -24 }}>
+          <section aria-label="Assistant status" style={{ marginTop: 0 }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 18 }}>
+              <div>
+                <p style={{ margin: 0, fontSize: 11, fontWeight: 650, letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--text-subtle, #7f8a9a)", fontFamily: "var(--font-mono, ui-monospace, Menlo, monospace)" }}>
+                  Ready when you are
+                </p>
+                <h2 style={{ margin: "8px 0 0", fontSize: 24, fontWeight: 650, letterSpacing: "-0.02em", color: "var(--text, #f3f5f8)" }}>
+                  Ask about what’s on your screen
+                </h2>
+                <p style={{ margin: "8px 0 0", fontSize: 14, lineHeight: 1.7, color: "var(--text-muted, #aeb7c6)", maxWidth: 620 }}>
+                  Press <kbd className="home-kbd">⌘</kbd> <kbd className="home-kbd">Shift</kbd> <kbd className="home-kbd">S</kbd> from anywhere. Glance captures your screen, listens locally, and answers on your Mac.
+                </p>
+              </div>
+            </div>
             <WhisperStatus
               status={whisperStatus}
               retryInProgress={whisperRetryInProgress}
               onRetry={() => void handleRetryWhisperModel()}
             />
-
-            <button type="button" onClick={handleStartInteraction}>
-              Start interaction (dev)
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCancelInteraction}
-              disabled={!activeOperationId}
-            >
-              Cancel interaction
-            </button>
-
-            <p>Active operation: {activeOperationId ?? "None"}</p>
-
-            {interactionPresentation}
+            {interactionError && <p role="alert" style={{ marginTop: 14, color: "#f2a9a9", fontSize: 13, lineHeight: 1.6 }}>{interactionError}</p>}
+            {error && <p role="alert" style={{ marginTop: 14 }}>{error}</p>}
           </section>
+        </main>
+      )}
 
-          <section aria-labelledby="capture-heading">
-            <h2 id="capture-heading">Capture (M1 development controls)</h2>
-
-            <button type="button" onClick={() => void handleCapture()}>
-              Capture full screen (dev)
-            </button>
-
-            <button type="button" onClick={() => void handleCapture(true)}>
-              Recapture full screen (dev)
-            </button>
-
-            <button type="button" onClick={() => void refreshCaptureState()}>
-              Dev: Review pending capture
-            </button>
-
-            <button type="button" onClick={() => void handleDiscardCapture()}>
-              Discard pending capture
-            </button>
-
-            <button type="button" onClick={() => void handleCancelCapture()}>
-              Cancel capture
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void handleFinalizeCapture()}
-              disabled={!pendingCapture}
-            >
-              Finalize pending capture (dev)
-            </button>
-
-            {captureMessage && <p role="status">{captureMessage}</p>}
-
-            {captureSnapshot && (
-              <p>Workflow: {captureSnapshot.state}</p>
-            )}
-
-            {pendingCapture && (
-              <p>
-                Pending: {pendingCapture.status}, op={pendingCapture.operationId}
-                {pendingCapture.width !== null && pendingCapture.height !== null
-                  ? `, image=${pendingCapture.width}x${pendingCapture.height}`
-                  : ""}
+      {!import.meta.env.DEV && activeOperationId && (
+        <main className="interaction-shell">
+          <section aria-label="Current interaction" style={{ marginTop: 0 }}>
+            <div style={{ marginBottom: 18 }}>
+              <p style={{ margin: 0, fontSize: 11, fontWeight: 650, letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--text-subtle, #7f8a9a)", fontFamily: "var(--font-mono, ui-monospace, Menlo, monospace)" }}>
+                Current interaction
               </p>
-            )}
+              <h2 style={{ margin: "8px 0 0", fontSize: 24, fontWeight: 650, letterSpacing: "-0.02em", color: "var(--text, #f3f5f8)" }}>
+                Ask Glance
+              </h2>
+            </div>
+            {interactionPresentation}
+            {error && <p role="alert" style={{ marginTop: 14 }}>{error}</p>}
           </section>
+        </main>
+      )}
+
+      {import.meta.env.DEV && (
+        <main className="dev-shell">
+          <div style={{ marginBottom: 8 }}>
+            <p style={{ margin: 0, fontSize: 11, fontWeight: 650, letterSpacing: "0.12em", textTransform: "uppercase", color: "var(--accent, #7cc7f3)", fontFamily: "var(--font-mono, ui-monospace, Menlo, monospace)" }}>
+              Developer workspace
+            </p>
+            <h2 style={{ margin: "8px 0 4px", fontSize: 28, fontWeight: 650, letterSpacing: "-0.02em", color: "var(--text, #f3f5f8)" }}>Glance</h2>
+            <p style={{ margin: 0, fontSize: 13, color: "var(--text-muted, #aeb7c6)" }}>Local development controls. Normal interaction behavior is unchanged.</p>
+          </div>
+
+          <section aria-labelledby="interaction-heading">
+            <h2 id="interaction-heading">Interaction</h2>
+            <p style={{ marginTop: 0 }}>Global shortcut: <kbd className="home-kbd">⌘</kbd> <kbd className="home-kbd">Shift</kbd> <kbd className="home-kbd">S</kbd></p>
+
+            <div style={{ margin: "16px 0" }}>
+              <WhisperStatus
+                status={whisperStatus}
+                retryInProgress={whisperRetryInProgress}
+                onRetry={() => void handleRetryWhisperModel()}
+              />
+            </div>
+
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <button type="button" onClick={handleStartInteraction} style={{ background: "var(--accent-strong, #4ea9dc)", color: "#08131a", borderColor: "transparent" }}>
+                Start interaction (dev)
+              </button>
+              <button
+                type="button"
+                onClick={handleCancelInteraction}
+                disabled={!activeOperationId}
+              >
+                Cancel interaction
+              </button>
+              <span style={{ fontSize: 12, color: "var(--text-subtle, #7f8a9a)", fontFamily: "var(--font-mono, ui-monospace, Menlo, monospace)" }}>
+                {activeOperationId ? "Session active" : "No active session"}
+              </span>
+            </div>
+
+            <div style={{ marginTop: 20 }}>
+              {interactionPresentation}
+            </div>
+            {interactionError && <p role="alert" style={{ marginTop: 14, color: "#f2a9a9", fontSize: 13, lineHeight: 1.6 }}>{interactionError}</p>}
+          </section>
+
+          <details style={{ marginTop: 20 }}>
+            <summary style={{ cursor: "pointer", color: "var(--text-muted, #aeb7c6)", fontSize: 13, fontWeight: 550 }}>Capture diagnostics</summary>
+            <section aria-labelledby="capture-heading" style={{ marginTop: 12 }}>
+              <h2 id="capture-heading">Capture</h2>
+
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <button type="button" onClick={() => void handleCapture()}>
+                  Capture full screen (dev)
+                </button>
+                <button type="button" onClick={() => void handleCapture(true)}>
+                  Recapture full screen (dev)
+                </button>
+                <button type="button" onClick={() => void refreshCaptureState()}>
+                  Dev: Review pending capture
+                </button>
+                <button type="button" onClick={() => void handleDiscardCapture()}>
+                  Discard pending capture
+                </button>
+                <button type="button" onClick={() => void handleCancelCapture()}>
+                  Cancel capture
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleFinalizeCapture()}
+                  disabled={!pendingCapture}
+                >
+                  Finalize pending capture (dev)
+                </button>
+              </div>
+
+              {captureMessage && <p role="status">{captureMessage}</p>}
+              {captureSnapshot && (
+                <p style={{ fontFamily: "var(--font-mono, ui-monospace, Menlo, monospace)", fontSize: 12 }}>Workflow: {captureSnapshot.state}</p>
+              )}
+              {pendingCapture && (
+                <p style={{ fontFamily: "var(--font-mono, ui-monospace, Menlo, monospace)", fontSize: 12 }}>
+                  Pending: {pendingCapture.status}, op={pendingCapture.operationId}
+                  {pendingCapture.width !== null && pendingCapture.height !== null
+                    ? `, image=${pendingCapture.width}x${pendingCapture.height}`
+                    : ""}
+                </p>
+              )}
+            </section>
+          </details>
 
           {error && <p role="alert">{error}</p>}
         </main>

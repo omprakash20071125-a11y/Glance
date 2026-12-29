@@ -1,111 +1,139 @@
 # Glance — Development Guide
 
-## 1. Development philosophy
+## 1. Scope
 
-Build Glance one independently verifiable subpart at a time, following `ROADMAP.md`. Do not scaffold the entire planned tree with empty files. Create modules when their milestone begins and keep each module responsible for one clear concern.
+This guide describes the **current implemented repository** (Tauri 2 + React/TypeScript + Rust). For product-planning scope, see `Glance_documentation/PRD.md` and `Glance_documentation/ROADMAP.md`.
 
 ## 2. Prerequisites
 
-Install the toolchains required by Tauri 2 and the current target OS:
-- Node.js and the package manager selected for the repository.
-- Rust stable toolchain and Cargo.
-- Tauri platform prerequisites for macOS, Windows, or Linux.
-- Xcode command-line tools on macOS where required.
-- Visual Studio C++ build tools on Windows where required.
-- Required system development libraries on Linux.
+Install toolchains required by Tauri 2 and your OS:
 
-Exact prerequisites vary by Tauri version and OS. Follow the official Tauri documentation for the chosen version and record verified commands in this file during M1.
+- Node.js and npm.
+- Rust stable toolchain and Cargo (via rustup).
+- Tauri 2 platform prerequisites: https://v2.tauri.app/start/prerequisites/
+- macOS: Xcode Command Line Tools (`xcode-select --install`).
+- Windows/Linux: follow official Tauri prerequisites for the selected OS (not fully verified in this repo audit).
 
-For AI integration testing:
-- Install Ollama separately.
-- Install a suitable local vision model manually.
-- Do not rely on Glance downloading a model.
-- Whisper setup is pending the model-source decision and must be documented before M6.
+For local Q&A testing:
 
-## 3. Repository setup
+- Install and run Ollama locally.
+- Make a local vision model available (default: `llava:latest`).
+- Glance does **not** install Ollama and does **not** pull/download Ollama models.
 
-The exact commands depend on the package manager and scaffold selected in M1. The repository README must contain the verified commands for:
-- Installing frontend dependencies.
-- Running the desktop app in development.
-- Running frontend lint/type checks/tests.
-- Running Rust formatting/lint/tests.
-- Building the desktop application.
+For speech transcription:
 
-Do not publish placeholder commands as if they were tested.
+- No manual Whisper install is required.
+- Glance manages the Whisper model automatically (download/validate/load when needed) and caches it locally.
 
-## 4. Implementation workflow
+## 3. Repository setup and commands
 
-For every roadmap subpart:
+Run from repository root (`Glance/`):
 
-1. Read the relevant PRD requirements and architecture boundaries.
-2. Inspect existing code before editing.
-3. Confirm the exact APIs for selected dependency versions.
-4. Implement only the current subpart.
-5. Add tests for success, failure, boundary, and cancellation cases where relevant.
-6. Run focused tests.
-7. Run the full relevant test suite.
-8. Test on target OS configurations when the subpart touches native capture/audio behavior.
-9. Update affected documentation and decision records.
-10. Report changed files, tests run, platform coverage, and known limitations.
+```sh
+npm install                 # install frontend dependencies
+npm ci                      # install exact versions from package-lock.json
+npm run dev                 # Vite frontend dev server (http://localhost:1420)
+npm run tauri dev           # launch desktop app (beforeDevCommand runs npm run dev)
+npm run lint                # ESLint
+npm run lint:fix            # ESLint auto-fix
+npm run typecheck           # TypeScript check (tsc --noEmit)
+npm run test:run            # Vitest single run (jsdom)
+npm run test                # Vitest watch mode
+npm run build               # typecheck + Vite production build to dist/
+```
 
-## 5. Branch and review guidance
+Run from `src-tauri/`:
 
-Use small branches or pull requests aligned with roadmap subparts. A review should be able to answer:
-- Which requirement does this change satisfy?
-- Which files own the behavior?
-- What tests prove it?
-- Does it preserve local-only AI?
-- Does it preserve ephemeral-data rules?
-- Does it introduce any unapproved feature or dependency?
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo check
+```
 
-## 6. Local runtime setup
+These commands are also reflected in GitHub Actions (`.github/workflows/test.yml`) for frontend checks and Rust checks on `ubuntu-latest`.
 
-### Ollama
-- Glance expects a local Ollama runtime.
-- The user installs Ollama and models through their own chosen workflow.
-- Glance checks reachability and discovers installed models.
-- Only local eligible vision models are selectable.
-- Cloud models are rejected.
-- Glance never automatically downloads/pulls a model.
-- The initial context window is explicitly set to 8192 tokens.
+## 4. Current frontend/Rust workflow
 
-### Whisper
-The model source/distribution is not yet decided. Before M6, decide:
-- Where the model comes from.
-- License and redistribution terms.
-- Whether the user obtains it manually or through a documented external installation step.
-- Where the local file is expected.
-- How Glance validates availability.
-No automatic downloads.
+- Frontend source: `src/` (React + TypeScript, Vite). Entry: `src/main.tsx` selects `PaletteWindow` for the `palette` Tauri window label, otherwise renders `App`.
+- Rust/Tauri source: `src-tauri/src/` (`lib.rs` wires plugins, state, commands, global shortcut, close-to-hide behavior).
+- IPC: frontend invokes commands through `src/services/ipc.ts` (`invokeCommand` + `GlanceIpcError` normalization). Rust commands return `Result<T, AppError>`.
+- Events: backend emits Tauri events for interaction/recording/transcription/Whisper status; frontend listens with `@tauri-apps/api/event`.
 
-## 7. Platform testing during development
+Typical dev loop:
 
-Do not defer all platform testing to M9.
+1. Start `npm run tauri dev`.
+2. Complete Welcome/Setup if needed.
+3. Trigger interaction with `CommandOrControl+Shift+S`.
+4. Observe palette/main UI and terminal logs.
+5. Run focused tests/lint/typecheck/cargo checks before finishing changes.
 
-- M2: test capture on macOS, Windows, Linux X11, and available Wayland environments while implementing monitor/window/region capture.
-- M6: test microphone capture and audio processing on target platforms while implementing voice.
-- Later milestones: rerun relevant platform smoke tests after changes to native integration.
+## 5. Actual Ollama configuration
 
-Record:
-- OS version.
-- Desktop environment/compositor for Linux.
-- X11 or Wayland.
-- Display scaling and monitor arrangement.
-- Audio input device and sample rate where relevant.
-- Dependency versions.
-- Steps and result.
-- Known limitation or workaround.
+Implementation: `src-tauri/src/services/ollama_client.rs`.
 
-## 8. Privacy during development
+Defaults:
 
-Use synthetic screenshots and audio in tests. Do not commit real user screenshots, transcripts, recordings, or prompts. Do not add debug logging of content. Inspect temporary-file behavior and crash diagnostics.
+- Endpoint: `http://127.0.0.1:11434`
+- Model: `llava:latest`
+- Timeout: `120` seconds
 
-## 9. Definition of done
+Supported environment variables:
 
-A task is complete only when:
-- Its roadmap subpart's done-when criteria pass.
-- Tests are added and passing.
-- Relevant platform checks are recorded.
-- No unapproved stack or feature change is introduced.
-- Documentation is updated.
-- Known limitations are stated honestly.
+- `GLANCE_OLLAMA_ENDPOINT` (valid `http`/`https` URL)
+- `GLANCE_OLLAMA_MODEL` (non-empty model name)
+- `GLANCE_OLLAMA_TIMEOUT_SECS` (positive integer seconds; invalid values fall back to default)
+
+Behavior notes:
+
+- Glance checks connectivity/model availability via local Ollama API (`/api/tags`).
+- Question submission uses local Ollama chat endpoint and streams response events.
+- Glance does not pull/install Ollama models automatically.
+- No `num_ctx` / 8192 context-window override is currently configured in the Ollama request payload (older planning docs mentioned 8192; that is not implemented).
+
+## 6. Actual Whisper model management and initialization
+
+Implementation: `src-tauri/src/services/whisper_model_manager.rs`, wired in `src-tauri/src/state/app_state.rs` and `src-tauri/src/lib.rs`.
+
+Behavior:
+
+- Whisper model artifact is fixed in code (`ggml-base.en.bin`, HuggingFace URL, expected size, expected SHA-256).
+- On app startup, Glance spawns background initialization (`ensure_ready`).
+- Setup can also initialize/check status.
+- If a valid cached model exists in app data dir, it is reused.
+- If missing/invalid, Glance downloads to a `.part` file, validates size/hash/magic, then atomically renames into place.
+- After model availability is confirmed, Glance loads it via `whisper-rs`.
+- Status/progress is emitted to frontend (`whisper_model_status`, `whisper_model_download_progress`).
+
+This is automatic model management (including download when required). It is different from older planning text that said Whisper download/source was undecided.
+
+## 7. Relevant project structure
+
+```text
+src/                      React frontend
+  main.tsx                window-label routing (palette vs main app)
+  App.tsx                 welcome/setup/main routing
+  components/             Welcome/Setup/MainExperience/Palette/Whisper UI
+  services/               Tauri IPC wrappers (invokeCommand-based)
+  types/ipc.ts            shared frontend IPC/error types
+
+src-tauri/src/            Rust backend
+  lib.rs                  Tauri builder, plugins, shortcut, command registration, close-hide
+  commands/               IPC command handlers (interaction/capture/palette/settings)
+  services/               capture/audio/whisper/ollama/interaction workflows
+  state/app_state.rs      shared runtime state/service wiring
+  config/settings.rs      local settings persistence (settings.json)
+  domain/                 shared DTO/domain types
+
+src-tauri/tauri.conf.json Tauri windows/build/bundle config
+docs/ARCHITECTURE.md      as-built architecture (current implementation)
+Glance_documentation/     PRD/roadmap/planning docs (broader planned scope)
+```
+
+## 8. Development limitations / verification status
+
+- macOS was the previously documented verified desktop development environment in this repo; Windows/Linux desktop runtime behavior is not fully verified by this audit.
+- Ubuntu CI validates checks/tests but does not prove native macOS/Windows UX behavior.
+- Screen capture and microphone behavior depend on OS permissions and platform support (XCap/cpal).
+- The global shortcut is fixed in code (`CommandOrControl+Shift+S`).
+- Only the implemented local capture/transcription/Ollama flow is supported; planned features in `Glance_documentation/` (export, OCR, persistent history, etc.) are not implemented.

@@ -1,8 +1,8 @@
 use crate::domain::capture::{
-    InteractionFailedPayload, InteractionScreenshotReadyPayload, InteractionSnapshot,
-    InteractionStartedPayload, OllamaStatusPayload, PreparedImageMetadata, RecordingSnapshot,
-    RecordingStoppedPayload, SubmitQuestionResponse, WhisperModelDownloadProgressPayload,
-    WhisperModelState, WhisperModelStatusPayload,
+    InteractionAnswerDeltaPayload, InteractionFailedPayload, InteractionScreenshotReadyPayload,
+    InteractionSnapshot, InteractionStartedPayload, OllamaStatusPayload, PreparedImageMetadata,
+    RecordingSnapshot, RecordingStoppedPayload, SubmitQuestionResponse,
+    WhisperModelDownloadProgressPayload, WhisperModelState, WhisperModelStatusPayload,
 };
 use crate::errors::{AppError, AppErrorCode};
 use crate::services::interaction_workflow_service::{
@@ -23,6 +23,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 const EVENT_INTERACTION_STARTED: &str = "interaction_started";
 const EVENT_INTERACTION_SCREENSHOT_READY: &str = "interaction_screenshot_ready";
 const EVENT_INTERACTION_FAILED: &str = "interaction_failed";
+const EVENT_INTERACTION_ANSWER_DELTA: &str = "interaction_answer_delta";
 const EVENT_RECORDING_STARTED: &str = "recording_started";
 const EVENT_RECORDING_STOPPED: &str = "recording_stopped";
 const EVENT_RECORDING_FAILED: &str = "recording_failed";
@@ -579,12 +580,27 @@ pub async fn initialize_whisper_model(
     Ok(state.initialize_whisper_model().await)
 }
 
+#[cfg(test)]
 pub async fn submit_question_with<T: OllamaTransport>(
     workflow: &InteractionWorkflowService,
     client: &OllamaClient<T>,
     operation_id: &str,
     question: &str,
 ) -> Result<SubmitQuestionResponse, AppError> {
+    submit_question_with_stream(workflow, client, operation_id, question, |_| Ok(())).await
+}
+
+pub async fn submit_question_with_stream<T, F>(
+    workflow: &InteractionWorkflowService,
+    client: &OllamaClient<T>,
+    operation_id: &str,
+    question: &str,
+    mut on_delta: F,
+) -> Result<SubmitQuestionResponse, AppError>
+where
+    T: OllamaTransport,
+    F: FnMut(String) -> Result<(), crate::services::ollama_client::OllamaClientError> + Send,
+{
     let trimmed = question.trim();
 
     if trimmed.is_empty() {
@@ -593,7 +609,17 @@ pub async fn submit_question_with<T: OllamaTransport>(
 
     let prepared = workflow.claim_submission_and_take_prepared(operation_id)?;
 
-    let answer = match client.ask_with_image(trimmed, &prepared.bytes).await {
+    let answer = match client
+        .ask_with_image_stream(trimmed, &prepared.bytes, |delta| {
+            match workflow.is_submission_still_active(operation_id) {
+                Ok(true) => on_delta(delta),
+                Ok(false) | Err(_) => {
+                    Err(crate::services::ollama_client::OllamaClientError::Cancelled)
+                }
+            }
+        })
+        .await
+    {
         Ok(answer) => answer,
         Err(err) => {
             workflow.release_submission_claim(operation_id);
@@ -616,14 +642,27 @@ pub async fn submit_question_with<T: OllamaTransport>(
 
 #[tauri::command]
 pub async fn submit_interaction_question(
+    app: AppHandle,
     operation_id: String,
     question: String,
     state: State<'_, AppState>,
 ) -> Result<SubmitQuestionResponse, AppError> {
     let workflow = state.interaction_workflow.clone();
     let client = state.ollama_client.clone();
+    let op_for_emit = operation_id.clone();
+    let app_for_emit = app.clone();
 
-    submit_question_with(&workflow, &client, &operation_id, &question).await
+    submit_question_with_stream(&workflow, &client, &operation_id, &question, |delta| {
+        let _ = app_for_emit.emit(
+            EVENT_INTERACTION_ANSWER_DELTA,
+            InteractionAnswerDeltaPayload {
+                operation_id: op_for_emit.clone(),
+                delta,
+            },
+        );
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -704,6 +743,7 @@ mod tests {
     #[derive(Clone)]
     struct TestTransport {
         response: Result<Value, OllamaClientError>,
+        stream_events: Option<Result<Vec<Value>, OllamaClientError>>,
         gate: Option<Signal>,
         entered: Option<Signal>,
         posts: Arc<Mutex<Vec<Value>>>,
@@ -713,6 +753,7 @@ mod tests {
         fn ok(answer: &str) -> Self {
             Self {
                 response: Ok(json!({ "message": { "content": answer } })),
+                stream_events: None,
                 gate: None,
                 entered: None,
                 posts: Arc::new(Mutex::new(Vec::new())),
@@ -721,7 +762,18 @@ mod tests {
 
         fn failing(error: OllamaClientError) -> Self {
             Self {
-                response: Err(error),
+                response: Err(error.clone()),
+                stream_events: Some(Err(error)),
+                gate: None,
+                entered: None,
+                posts: Arc::new(Mutex::new(Vec::new())),
+            }
+        }
+
+        fn stream(events: Vec<Value>) -> Self {
+            Self {
+                response: Ok(json!({})),
+                stream_events: Some(Ok(events)),
                 gate: None,
                 entered: None,
                 posts: Arc::new(Mutex::new(Vec::new())),
@@ -734,6 +786,7 @@ mod tests {
 
             let transport = Self {
                 response: Ok(json!({ "message": { "content": answer } })),
+                stream_events: None,
                 gate: Some(gate.clone()),
                 entered: Some(entered.clone()),
                 posts: Arc::new(Mutex::new(Vec::new())),
@@ -767,6 +820,40 @@ mod tests {
             }
 
             self.response.clone().map(|body| TransportResponse { body })
+        }
+
+        async fn post_json_stream(
+            &self,
+            _url: String,
+            body: Value,
+            on_event: &mut (dyn FnMut(Value) -> Result<(), OllamaClientError> + Send),
+        ) -> Result<(), OllamaClientError> {
+            self.posts.lock().unwrap().push(body);
+
+            if let Some(entered) = &self.entered {
+                let (lock, cvar) = &**entered;
+                *lock.lock().unwrap() = true;
+                cvar.notify_all();
+            }
+
+            if let Some(gate) = &self.gate {
+                let (lock, cvar) = &**gate;
+                let mut released = lock.lock().unwrap();
+
+                while !*released {
+                    released = cvar.wait(released).unwrap();
+                }
+            }
+
+            if let Some(events) = self.stream_events.clone() {
+                for event in events? {
+                    on_event(event)?;
+                }
+                return Ok(());
+            }
+
+            let response = self.response.clone()?;
+            on_event(response)
         }
 
         async fn get_json(&self, _url: String) -> Result<TransportResponse, OllamaClientError> {
@@ -1058,6 +1145,60 @@ mod tests {
         assert_eq!(successes, 1);
         assert_eq!(duplicates, 1);
         assert_eq!(transport.posts.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn submit_question_with_stream_emits_deltas_in_order() {
+        tauri::async_runtime::block_on(async {
+            let workflow = make_workflow();
+            workflow
+                .set_stopped_with_prepared("cap_1", vec![1, 2, 3])
+                .unwrap();
+            let transport = TestTransport::stream(vec![
+                json!({"message":{"content":"Hel"}}),
+                json!({"message":{"content":"lo"}}),
+                json!({"message":{"content":" world"},"done":true}),
+            ]);
+            let client = OllamaClient::new(OllamaConfig::default(), transport);
+            let mut deltas = Vec::new();
+            let response =
+                submit_question_with_stream(&workflow, &client, "cap_1", "question", |d| {
+                    deltas.push(d);
+                    Ok(())
+                })
+                .await
+                .unwrap();
+            assert_eq!(deltas, vec!["Hel", "lo", " world"]);
+            assert_eq!(response.answer, "Hello world");
+        });
+    }
+
+    #[test]
+    fn submit_question_with_stream_cancelled_operation_does_not_emit_late_deltas() {
+        let workflow = make_workflow();
+        workflow
+            .set_stopped_with_prepared("cap_1", vec![1, 2, 3])
+            .unwrap();
+        let transport = TestTransport::stream(vec![
+            json!({"message":{"content":"partial"}}),
+            json!({"message":{"content":" later"},"done":true}),
+        ]);
+        let client = OllamaClient::new(OllamaConfig::default(), transport);
+        let mut deltas = Vec::new();
+        let err = tauri::async_runtime::block_on(submit_question_with_stream(
+            &workflow,
+            &client,
+            "cap_1",
+            "question",
+            |d| {
+                workflow.cancel_interaction(Some("cap_1")).unwrap();
+                deltas.push(d);
+                Ok(())
+            },
+        ))
+        .unwrap_err();
+        assert_eq!(err.code, AppErrorCode::OperationCancelled);
+        assert_eq!(deltas, vec!["partial"]);
     }
 
     #[test]

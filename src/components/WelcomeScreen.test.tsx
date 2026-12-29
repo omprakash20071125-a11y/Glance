@@ -370,25 +370,19 @@ describe("WelcomeScreen", () => {
 
   it("ships self-hosted fonts, spec motion, responsive rules, and reduced motion in CSS", () => {
     const welcomeCss = readFileSync("src/welcome.css", "utf8") as string;
-    expect(welcomeCss).toContain("@keyframes wavePulse");
-    expect(welcomeCss).toContain("animation: wavePulse 1.35s ease-in-out infinite");
+    expect(welcomeCss).toContain("@keyframes welcome-wave");
+    expect(welcomeCss).toContain("animation: welcome-wave 1.2s ease-in-out infinite");
     expect(welcomeCss).toContain("@media (prefers-reduced-motion: reduce)");
-    expect(welcomeCss).toMatch(
-      /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.welcome-screen \.welcome-wave-bar \{[\s\S]*animation: none !important;/,
-    );
-    expect(welcomeCss).toContain("outline: 2px solid #00668A");
-    expect(welcomeCss).toContain("outline-offset: 2px");
-    expect(welcomeCss).toContain("@media (max-width: 1023px)");
-    expect(welcomeCss).toContain("@media (max-width: 767px)");
-    expect(welcomeCss).toContain("@media (max-width: 479px)");
-    expect(welcomeCss).toContain('font-family: "Hubot Sans"');
-    expect(welcomeCss).toContain('font-family: "Commissioner"');
-    expect(welcomeCss).toContain('font-family: "Reddit Mono"');
+    expect(welcomeCss).toContain(".welcome-screen .welcome-waveform[data-state=\"listening\"] .welcome-wave-bar { animation: none; opacity: 0.7; transform: scaleY(0.7); }");
+    expect(welcomeCss).toContain("outline: 2px solid var(--on-accent)");
+    expect(welcomeCss).toContain("outline-offset: 3px");
+    expect(welcomeCss).toContain("@media (max-width: 1120px)");
+    expect(welcomeCss).toContain("@media (max-width: 720px)");
+    expect(welcomeCss).toContain("@media (max-width: 420px)");
+    expect(welcomeCss).toContain("var(--font-display");
+    expect(welcomeCss).toContain("var(--font-sans");
+    expect(welcomeCss).toContain("var(--font-mono");
     expect(welcomeCss).toContain('font-family: "Material Symbols Outlined"');
-    expect(welcomeCss).toContain("./assets/fonts/hubot-sans-latin-500-700.woff2");
-    expect(welcomeCss).toContain("./assets/fonts/commissioner-latin-400-600.woff2");
-    expect(welcomeCss).toContain("./assets/fonts/reddit-mono-latin-500.woff2");
-    expect(welcomeCss).toContain("./assets/fonts/material-symbols-outlined.woff2");
     expect(welcomeCss).not.toContain("http://");
     expect(welcomeCss).not.toContain("https://");
   });

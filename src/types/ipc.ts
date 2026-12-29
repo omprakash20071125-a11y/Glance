@@ -202,3 +202,8 @@ export interface SubmitQuestionResponse {
   operationId: string;
   answer: string;
 }
+
+export interface OllamaStatusPayload {
+  reachable: boolean;
+  modelAvailable: boolean;
+}

@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   getWhisperModelStatus: vi.fn(),
   initializeWhisperModel: vi.fn(),
   submitInteractionQuestion: vi.fn(),
+  getOllamaStatus: vi.fn(),
 
   captureMonitor: vi.fn(),
   recaptureMonitor: vi.fn(),
@@ -74,6 +75,7 @@ vi.mock("./services/interaction", () => ({
   getWhisperModelStatus: mocks.getWhisperModelStatus,
   initializeWhisperModel: mocks.initializeWhisperModel,
   submitInteractionQuestion: mocks.submitInteractionQuestion,
+  getOllamaStatus: mocks.getOllamaStatus,
 }));
 
 vi.mock("./services/capture", () => ({
@@ -194,6 +196,11 @@ function setupDefaultBackendMocks() {
     operationId: "cap_1",
     answer: "answer",
   });
+
+  mocks.getOllamaStatus.mockResolvedValue({
+    reachable: true,
+    modelAvailable: true,
+  });
 }
 
 async function waitForWelcome() {
@@ -205,7 +212,7 @@ async function waitForSetupScreen() {
 }
 
 async function waitForMainApp() {
-  return screen.findByRole("heading", { name: "Interaction (M2)" });
+  return screen.findByRole("heading", { name: "Interaction" });
 }
 
 describe("App first-launch welcome gate", () => {
@@ -535,7 +542,7 @@ describe("App first-launch welcome gate", () => {
 
     await waitForMainApp();
 
-    await screen.findByText("Active operation: cap_7");
+    await screen.findByLabelText("Interaction orb");
 
     await waitFor(() => {
       expect(activeListenerCount("interaction_started")).toBe(1);
@@ -576,7 +583,7 @@ describe("App first-launch welcome gate", () => {
     );
 
     expect(
-      await screen.findByText("Active operation: cap_1"),
+      await screen.findByLabelText("Interaction orb"),
     ).toBeInTheDocument();
 
     expect(mocks.startInteraction).toHaveBeenCalledTimes(1);

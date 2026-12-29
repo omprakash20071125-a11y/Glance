@@ -176,7 +176,7 @@ describe("App interaction lifecycle", () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.getByRole("heading", { name: "Interaction (M2)" }),
+      screen.getByRole("heading", { name: "Interaction" }),
     ).toBeInTheDocument();
 
     await waitForListeners();
@@ -190,11 +190,11 @@ describe("App interaction lifecycle", () => {
       screen.getByRole("button", { name: "Start interaction (dev)" }),
     );
 
-    await screen.findByText("Active operation: cap_1");
+    await screen.findByLabelText("Interaction orb");
 
     expect(mocks.startInteraction).toHaveBeenCalledOnce();
     expect(await screen.findByLabelText("Interaction orb")).toBeInTheDocument();
-    expect(screen.getByText(/Preparing screenshot in background/)).toBeInTheDocument();
+    expect(screen.getByText(/Preparing your screen in the background/)).toBeInTheDocument();
     expect(mocks.acknowledgeInteractionReady).not.toHaveBeenCalled();
 
     await emitEvent("interaction_screenshot_ready", {
@@ -203,7 +203,7 @@ describe("App interaction lifecycle", () => {
     });
 
     expect(
-      await screen.findByText(/Prepared: op=cap_1/),
+      await screen.findByText(/Screenshot ready/),
     ).toBeInTheDocument();
   });
 
@@ -215,14 +215,14 @@ describe("App interaction lifecycle", () => {
       screen.getByRole("button", { name: "Start interaction (dev)" }),
     );
 
-    await screen.findByText("Active operation: cap_1");
+    await screen.findByLabelText("Interaction orb");
 
     await emitEvent("interaction_screenshot_ready", {
       operationId: "cap_1",
       prepared: preparedImage,
     });
 
-    await screen.findByText(/Prepared: op=cap_1/);
+    await screen.findByText(/Screenshot ready/);
 
     fireEvent.click(
       screen.getByRole("button", { name: "Cancel interaction" }),
@@ -230,11 +230,11 @@ describe("App interaction lifecycle", () => {
 
     await waitFor(() => {
       expect(mocks.cancelInteraction).toHaveBeenCalledWith("cap_1");
-      expect(screen.getByText("Active operation: None")).toBeInTheDocument();
+      expect(screen.getByText("No active session")).toBeInTheDocument();
     });
 
     expect(screen.queryByLabelText("Interaction orb")).not.toBeInTheDocument();
-    expect(screen.queryByText(/Prepared: op=cap_1/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Screenshot ready/)).not.toBeInTheDocument();
   });
 
   it("clears the interaction when Rust reports a failure", async () => {
@@ -245,7 +245,7 @@ describe("App interaction lifecycle", () => {
       screen.getByRole("button", { name: "Start interaction (dev)" }),
     );
 
-    await screen.findByText("Active operation: cap_1");
+    await screen.findByLabelText("Interaction orb");
 
     await emitEvent("interaction_failed", {
       operationId: "cap_1",
@@ -257,7 +257,7 @@ describe("App interaction lifecycle", () => {
       "capture_unavailable: Capture failed.",
     );
 
-    expect(screen.getByText("Active operation: None")).toBeInTheDocument();
+    expect(screen.getByText("No active session")).toBeInTheDocument();
     expect(screen.queryByLabelText("Interaction orb")).not.toBeInTheDocument();
   });
 
@@ -269,7 +269,7 @@ describe("App interaction lifecycle", () => {
       screen.getByRole("button", { name: "Start interaction (dev)" }),
     );
 
-    await screen.findByText("Active operation: cap_1");
+    await screen.findByLabelText("Interaction orb");
 
     await emitEvent("interaction_started", {
       operationId: "cap_2",
@@ -280,9 +280,9 @@ describe("App interaction lifecycle", () => {
       prepared: preparedImage,
     });
 
-    expect(screen.getByText("Active operation: cap_2")).toBeInTheDocument();
     expect(screen.getByLabelText("Interaction orb")).toBeInTheDocument();
-    expect(screen.queryByText(/Prepared: op=cap_1/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Interaction orb")).toBeInTheDocument();
+    expect(screen.queryByText(/Screenshot ready/)).not.toBeInTheDocument();
     expect(mocks.acknowledgeInteractionReady).not.toHaveBeenCalled();
   });
 
@@ -319,7 +319,7 @@ describe("App interaction lifecycle", () => {
     });
 
     expect(screen.getByLabelText("Interaction orb")).toBeInTheDocument();
-    expect(screen.getByText(/Prepared: op=cap_1/)).toBeInTheDocument();
+    expect(screen.getByText(/Screenshot ready/)).toBeInTheDocument();
     expect(mocks.acknowledgeInteractionReady).not.toHaveBeenCalled();
   });
 
@@ -331,7 +331,7 @@ describe("App interaction lifecycle", () => {
       screen.getByRole("button", { name: "Start interaction (dev)" }),
     );
 
-    await screen.findByText("Active operation: cap_1");
+    await screen.findByLabelText("Interaction orb");
 
     await emitEvent("interaction_started", {
       operationId: "cap_2",
@@ -342,8 +342,8 @@ describe("App interaction lifecycle", () => {
       prepared: preparedImage,
     });
 
-    expect(screen.getByText("Active operation: cap_2")).toBeInTheDocument();
-    expect(screen.queryByText(/Prepared: op=cap_1/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Interaction orb")).toBeInTheDocument();
+    expect(screen.queryByText(/Screenshot ready/)).not.toBeInTheDocument();
     expect(mocks.acknowledgeInteractionReady).not.toHaveBeenCalled();
   });
 
@@ -390,12 +390,12 @@ describe("App interaction lifecycle", () => {
       screen.getByRole("button", { name: "Start interaction (dev)" }),
     );
 
-    await screen.findByText("Active operation: cap_1");
+    await screen.findByLabelText("Interaction orb");
     await emitEvent("interaction_screenshot_ready", {
       operationId: "cap_1",
       prepared: preparedImage,
     });
-    await screen.findByText(/Prepared: op=cap_1/);
+    await screen.findByText(/Screenshot ready/);
     await emitEvent("recording_started", {
       operationId: "cap_1",
       maxDurationSecs: 60,
@@ -407,7 +407,7 @@ describe("App interaction lifecycle", () => {
     await waitForListeners();
     await enterRecordingPhase();
 
-    expect(screen.getByText(/Recording \(auto-stops in 60s\)/)).toBeInTheDocument();
+    expect(screen.getByText("Recording (auto-stops in 60s)")).toBeInTheDocument();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Stop recording" }),
@@ -469,7 +469,7 @@ describe("App interaction lifecycle", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "audio_device_unavailable: Microphone recording is unavailable.",
     );
-    expect(screen.getByText("Active operation: None")).toBeInTheDocument();
+    expect(screen.getByText("No active session")).toBeInTheDocument();
     expect(screen.queryByLabelText("Interaction orb")).not.toBeInTheDocument();
   });
 
@@ -481,7 +481,7 @@ describe("App interaction lifecycle", () => {
       screen.getByRole("button", { name: "Start interaction (dev)" }),
     );
 
-    await screen.findByText("Active operation: cap_1");
+    await screen.findByLabelText("Interaction orb");
     await emitEvent("recording_started", {
       operationId: "cap_1",
       maxDurationSecs: 60,
@@ -494,7 +494,7 @@ describe("App interaction lifecycle", () => {
 
     expect(screen.getByText(/Recording \(auto-stops in 60s\)/)).toBeInTheDocument();
     expect(screen.queryByText(/Image ready/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Prepared: op=cap_1/)).toBeInTheDocument();
+    expect(screen.getByText(/Screenshot ready/)).toBeInTheDocument();
   });
 
   it("cleans up recording UI on cancellation and ignores late events", async () => {
@@ -507,7 +507,7 @@ describe("App interaction lifecycle", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Active operation: None")).toBeInTheDocument();
+      expect(screen.getByText("No active session")).toBeInTheDocument();
     });
 
     await emitEvent("recording_stopped", {
@@ -540,7 +540,7 @@ describe("App interaction lifecycle", () => {
     expect(mocks.getWhisperModelStatus).toHaveBeenCalledOnce();
     expect(mocks.initializeWhisperModel).toHaveBeenCalledOnce();
     expect(
-      await screen.findByText("Preparing speech recognition..."),
+      await screen.findByText("Loading speech recognition..."),
     ).toBeInTheDocument();
   });
 
@@ -689,7 +689,7 @@ describe("App interaction lifecycle", () => {
     await waitForListeners();
 
     fireEvent.click(screen.getByRole("button", { name: "Start interaction (dev)" }));
-    await screen.findByText("Active operation: cap_1");
+    await screen.findByLabelText("Interaction orb");
     await emitEvent("interaction_screenshot_ready", { operationId: "cap_1", prepared: { ...preparedImage, operationId: "cap_1" } });
     await screen.findByLabelText("Interaction orb");
     await emitEvent("recording_started", { operationId: "cap_1" });
@@ -706,7 +706,7 @@ describe("App interaction lifecycle", () => {
     await act(async () => { resolveCancel(undefined); });
 
     await waitFor(() => {
-      expect(screen.getByText("Active operation: None")).toBeInTheDocument();
+      expect(screen.getByText("No active session")).toBeInTheDocument();
     });
     expect(screen.queryByDisplayValue("hello world")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Interaction orb")).not.toBeInTheDocument();
@@ -719,7 +719,7 @@ describe("App interaction lifecycle", () => {
     await waitForListeners();
 
     fireEvent.click(screen.getByRole("button", { name: "Start interaction (dev)" }));
-    await screen.findByText("Active operation: cap_1");
+    await screen.findByLabelText("Interaction orb");
     await emitEvent("interaction_screenshot_ready", { operationId: "cap_1", prepared: { ...preparedImage, operationId: "cap_1" } });
     await emitEvent("recording_started", { operationId: "cap_1" });
     await emitEvent("recording_stopped", { operationId: "cap_1" });
@@ -731,7 +731,7 @@ describe("App interaction lifecycle", () => {
 
     expect(await screen.findByText("internal: Cancel failed.")).toBeInTheDocument();
     expect(screen.getByDisplayValue("keep me")).toBeInTheDocument();
-    expect(screen.getByText("Active operation: cap_1")).toBeInTheDocument();
+    expect(screen.getByLabelText("Interaction orb")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Discard" })).not.toBeDisabled();
   });
 
@@ -743,7 +743,7 @@ describe("App interaction lifecycle", () => {
     await waitForListeners();
 
     fireEvent.click(screen.getByRole("button", { name: "Start interaction (dev)" }));
-    await screen.findByText("Active operation: cap_1");
+    await screen.findByLabelText("Interaction orb");
     await emitEvent("interaction_screenshot_ready", { operationId: "cap_1", prepared: { ...preparedImage, operationId: "cap_1" } });
     await emitEvent("recording_started", { operationId: "cap_1" });
     await emitEvent("recording_stopped", { operationId: "cap_1" });
@@ -765,7 +765,7 @@ describe("App interaction lifecycle", () => {
     await waitForListeners();
 
     fireEvent.click(screen.getByRole("button", { name: "Start interaction (dev)" }));
-    await screen.findByText("Active operation: cap_1");
+    await screen.findByLabelText("Interaction orb");
     await emitEvent("interaction_screenshot_ready", { operationId: "cap_1", prepared: { ...preparedImage, operationId: "cap_1" } });
     await emitEvent("recording_started", { operationId: "cap_1" });
     await emitEvent("recording_stopped", { operationId: "cap_1" });
@@ -776,7 +776,7 @@ describe("App interaction lifecycle", () => {
     expect(mocks.cancelInteraction).toHaveBeenCalledWith("cap_1");
 
     await emitEvent("interaction_started", { operationId: "cap_2" });
-    await screen.findByText("Active operation: cap_2");
+    await screen.findByLabelText("Interaction orb");
     await emitEvent("interaction_screenshot_ready", { operationId: "cap_2", prepared: { ...preparedImage, operationId: "cap_2" } });
     await emitEvent("recording_started", { operationId: "cap_2" });
     await emitEvent("recording_stopped", { operationId: "cap_2" });
@@ -785,7 +785,7 @@ describe("App interaction lifecycle", () => {
 
     await act(async () => { resolveCancel(undefined); });
 
-    expect(screen.getByText("Active operation: cap_2")).toBeInTheDocument();
+    expect(screen.getByLabelText("Interaction orb")).toBeInTheDocument();
     expect(screen.getByDisplayValue("new transcript")).toBeInTheDocument();
   });
 
@@ -794,7 +794,7 @@ describe("App interaction lifecycle", () => {
     await waitForListeners();
 
     fireEvent.click(screen.getByRole("button", { name: "Start interaction (dev)" }));
-    await screen.findByText("Active operation: cap_1");
+    await screen.findByLabelText("Interaction orb");
     await emitEvent("interaction_screenshot_ready", { operationId: "cap_1", prepared: { ...preparedImage, operationId: "cap_1" } });
     await emitEvent("recording_started", { operationId: "cap_1" });
     await emitEvent("recording_stopped", { operationId: "cap_1" });
@@ -802,12 +802,12 @@ describe("App interaction lifecycle", () => {
     await screen.findByDisplayValue("old");
 
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
-    await waitFor(() => expect(screen.getByText("Active operation: None")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("No active session")).toBeInTheDocument());
 
     await emitEvent("transcription_completed", { operationId: "cap_1", transcript: "stale old" });
 
     expect(screen.queryByDisplayValue("stale old")).not.toBeInTheDocument();
-    expect(screen.getByText("Active operation: None")).toBeInTheDocument();
+    expect(screen.getByText("No active session")).toBeInTheDocument();
   });
 
 });
@@ -867,7 +867,7 @@ describe("App Ollama submission", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Start interaction (dev)" }),
     );
-    await screen.findByText("Active operation: cap_1");
+    await screen.findByLabelText("Interaction orb");
     await emitEvent("interaction_screenshot_ready", { operationId: "cap_1", prepared: { ...preparedImage, operationId: "cap_1" } });
     await screen.findByLabelText("Interaction orb");
     await emitEvent("recording_started", {
@@ -894,7 +894,7 @@ describe("App Ollama submission", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Start interaction (dev)" }),
     );
-    await screen.findByText("Active operation: cap_1");
+    await screen.findByLabelText("Interaction orb");
     await emitEvent("recording_started", {
       operationId: "cap_1",
       maxDurationSecs: 60,
@@ -921,7 +921,7 @@ describe("App Ollama submission", () => {
       prepared: preparedImage,
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
 
     await waitFor(() => {
       expect(mocks.submitInteractionQuestion).toHaveBeenCalledWith(
@@ -937,7 +937,7 @@ describe("App Ollama submission", () => {
       target: { value: "  edited question text  " },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
 
     await waitFor(() => {
       expect(mocks.submitInteractionQuestion).toHaveBeenCalledWith(
@@ -950,7 +950,7 @@ describe("App Ollama submission", () => {
       await screen.findByText("The screen shows a chart."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Glance answer:").closest('[aria-label="Glance answer"]'),
+      screen.getByText("Answer").closest('[aria-label="Glance answer"]'),
     ).toHaveStyle({ whiteSpace: "pre-wrap" });
     expect(
       screen.getByLabelText("Edited transcript"),
@@ -964,7 +964,7 @@ describe("App Ollama submission", () => {
     const textarea = await enterTranscriptPhase("initial text");
     fireEvent.change(textarea, { target: { value: "   " } });
 
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
 
     expect(await screen.findByText("Question cannot be empty.")).toBeInTheDocument();
     expect(mocks.submitInteractionQuestion).not.toHaveBeenCalled();
@@ -983,12 +983,12 @@ describe("App Ollama submission", () => {
     );
 
     await enterTranscriptPhase();
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
 
     expect(
       screen.getByRole("button", { name: "Getting answer..." }),
     ).toBeDisabled();
-    expect(screen.getByRole("status")).toHaveTextContent("Getting answer...");
+    expect(screen.getAllByRole("status").some((n) => n.textContent?.includes("Getting answer"))).toBe(true);
     expect(screen.getByRole("button", { name: "Discard" })).toBeDisabled();
 
     await act(async () => {
@@ -998,7 +998,7 @@ describe("App Ollama submission", () => {
     expect(
       (await screen.findByLabelText("Glance answer")).textContent,
     ).toContain("Line one\nLine two");
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText("Getting answer…")).not.toBeInTheDocument();
   });
 
   it("prevents duplicate submissions from repeated clicks", async () => {
@@ -1014,7 +1014,7 @@ describe("App Ollama submission", () => {
     );
 
     await enterTranscriptPhase();
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Getting answer..." }),
     );
@@ -1041,7 +1041,7 @@ describe("App Ollama submission", () => {
       });
 
     await enterTranscriptPhase("keep this question");
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/Ollama is unavailable/);
@@ -1049,9 +1049,9 @@ describe("App Ollama submission", () => {
     expect(screen.getByLabelText("Edited transcript")).toHaveValue(
       "keep this question",
     );
-    expect(screen.getByRole("button", { name: "Submit" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Ask Glance" })).not.toBeDisabled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
 
     expect(await screen.findByText("Recovered answer")).toBeInTheDocument();
     expect(mocks.submitInteractionQuestion).toHaveBeenCalledTimes(2);
@@ -1066,7 +1066,7 @@ describe("App Ollama submission", () => {
     );
 
     await enterTranscriptPhase();
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /No vision model is installed in Ollama/,
@@ -1082,7 +1082,7 @@ describe("App Ollama submission", () => {
     );
 
     await enterTranscriptPhase();
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
@@ -1098,7 +1098,7 @@ describe("App Ollama submission", () => {
     });
 
     await enterTranscriptPhase();
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The answer does not belong to this interaction.",
@@ -1119,10 +1119,10 @@ describe("App Ollama submission", () => {
     );
 
     await enterTranscriptPhase("old question");
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
 
     await emitEvent("interaction_started", { operationId: "cap_2" });
-    await screen.findByText("Active operation: cap_2");
+    await screen.findByLabelText("Interaction orb");
 
     await act(async () => {
       resolveAnswer({ operationId: "cap_1", answer: "stale answer" });
@@ -1130,7 +1130,7 @@ describe("App Ollama submission", () => {
 
     expect(screen.queryByText("stale answer")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Glance answer")).not.toBeInTheDocument();
-    expect(screen.getByText("Active operation: cap_2")).toBeInTheDocument();
+    expect(screen.getByLabelText("Interaction orb")).toBeInTheDocument();
   });
 
   it("ignores a stale response after cancellation", async () => {
@@ -1146,10 +1146,10 @@ describe("App Ollama submission", () => {
     );
 
     await enterTranscriptPhase();
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel interaction" }));
     await waitFor(() =>
-      expect(screen.getByText("Active operation: None")).toBeInTheDocument(),
+      expect(screen.getByText("No active session")).toBeInTheDocument(),
     );
 
     await act(async () => {
@@ -1170,10 +1170,10 @@ describe("App Ollama submission", () => {
     );
 
     await enterTranscriptPhase();
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel interaction" }));
     await waitFor(() =>
-      expect(screen.getByText("Active operation: None")).toBeInTheDocument(),
+      expect(screen.getByText("No active session")).toBeInTheDocument(),
     );
 
     await act(async () => {
@@ -1190,7 +1190,7 @@ describe("App Ollama submission", () => {
 
   it("clears the previous answer and submission error when a new interaction starts", async () => {
     await enterTranscriptPhase("first question");
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
     expect(await screen.findByText("The screen shows a chart.")).toBeInTheDocument();
 
     await emitEvent("interaction_started", { operationId: "cap_2" });
@@ -1198,19 +1198,19 @@ describe("App Ollama submission", () => {
     expect(screen.queryByLabelText("Glance answer")).not.toBeInTheDocument();
     expect(screen.queryByDisplayValue("first question")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByText("Active operation: cap_2")).toBeInTheDocument();
+    expect(screen.getByLabelText("Interaction orb")).toBeInTheDocument();
   });
 
   it("dismisses the completed interaction and clears the backend claim", async () => {
     await enterTranscriptPhase();
-    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
     await screen.findByText("The screen shows a chart.");
 
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
 
     await waitFor(() => {
       expect(mocks.cancelInteraction).toHaveBeenCalledWith("cap_1");
-      expect(screen.getByText("Active operation: None")).toBeInTheDocument();
+      expect(screen.getByText("No active session")).toBeInTheDocument();
     });
     expect(screen.queryByLabelText("Glance answer")).not.toBeInTheDocument();
   });

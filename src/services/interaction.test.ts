@@ -3,8 +3,10 @@ import {
   acknowledgeInteractionReady,
   cancelInteraction,
   getInteractionState,
+  getOllamaStatus,
   getRecordingState,
   getWhisperModelStatus,
+  initializeWhisperModel,
   loadWhisperModel,
   startInteraction,
   stopRecording,
@@ -159,6 +161,48 @@ describe("interaction service", () => {
     await expect(
       submitInteractionQuestion("cap_1", "What is shown?"),
     ).rejects.toMatchObject({
+      code: "ollama_unavailable",
+      message: "Ollama is unreachable.",
+    });
+  });
+
+  it("calls initialize_whisper_model", async () => {
+    invokeCommandMock.mockResolvedValue(readyWhisperStatus());
+    const res = await initializeWhisperModel();
+    expect(invokeCommandMock).toHaveBeenCalledWith("initialize_whisper_model");
+    expect(res).toEqual(readyWhisperStatus());
+  });
+
+  it("propagates IPC errors from initialize_whisper_model", async () => {
+    invokeCommandMock.mockRejectedValue({
+      code: "whisper_load_failed",
+      message: "Whisper model could not be loaded.",
+    });
+    await expect(initializeWhisperModel()).rejects.toMatchObject({
+      code: "whisper_load_failed",
+      message: "Whisper model could not be loaded.",
+    });
+  });
+
+  it("calls get_ollama_status", async () => {
+    invokeCommandMock.mockResolvedValue({
+      reachable: true,
+      modelAvailable: true,
+    });
+    const res = await getOllamaStatus();
+    expect(invokeCommandMock).toHaveBeenCalledWith("get_ollama_status");
+    expect(res).toEqual({
+      reachable: true,
+      modelAvailable: true,
+    });
+  });
+
+  it("propagates IPC errors from get_ollama_status", async () => {
+    invokeCommandMock.mockRejectedValue({
+      code: "ollama_unavailable",
+      message: "Ollama is unreachable.",
+    });
+    await expect(getOllamaStatus()).rejects.toMatchObject({
       code: "ollama_unavailable",
       message: "Ollama is unreachable.",
     });

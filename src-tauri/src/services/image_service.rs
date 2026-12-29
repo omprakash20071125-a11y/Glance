@@ -89,16 +89,48 @@ impl ImageService {
         operation_id: &str,
         source: &CapturedImage,
     ) -> Result<PreparedImage, AppError> {
+        let total_started = std::time::Instant::now();
         source.validate().map_err(AppError::invalid_input)?;
         let (target_width, target_height) =
             Self::scaled_dimensions(source.width, source.height, MAX_MODEL_IMAGE_LONGEST_SIDE)?;
-        let image = Self::rgba_image(source.width, source.height, source.rgba.clone())?;
+        let source_rgba_bytes = source.rgba.len();
+
+        let clone_started = std::time::Instant::now();
+        let rgba = source.rgba.clone();
+        let clone_copy_ms = clone_started.elapsed().as_millis();
+        let image = Self::rgba_image(source.width, source.height, rgba)?;
+
+        let resize_started = std::time::Instant::now();
         let prepared = if (target_width, target_height) == (source.width, source.height) {
             image
         } else {
-            image::imageops::resize(&image, target_width, target_height, FilterType::Lanczos3)
+            image::imageops::resize(&image, target_width, target_height, FilterType::Triangle)
         };
+        let resize_ms = resize_started.elapsed().as_millis();
+
+        let encode_started = std::time::Instant::now();
         let bytes = Self::encode_png(prepared.width(), prepared.height(), prepared.as_raw())?;
+        let encode_ms = encode_started.elapsed().as_millis();
+        let png_bytes = bytes.len();
+        let total_ms = total_started.elapsed().as_millis();
+
+        if cfg!(debug_assertions) {
+            eprintln!(
+                "[glance-perf] op={} prep_breakdown src={}x{} target={}x{} src_rgba_bytes={} png_bytes={} clone_copy_ms={} resize_ms={} encode_ms={} total_ms={}",
+                operation_id,
+                source.width,
+                source.height,
+                prepared.width(),
+                prepared.height(),
+                source_rgba_bytes,
+                png_bytes,
+                clone_copy_ms,
+                resize_ms,
+                encode_ms,
+                total_ms
+            );
+        }
+
         Ok(PreparedImage {
             operation_id: operation_id.to_string(),
             width: prepared.width(),
@@ -185,5 +217,33 @@ mod tests {
         assert_eq!(decoded.height(), 9);
         assert_eq!(decoded.as_raw().len(), 16 * 9 * 4);
         let _ = Cursor::new(&prepared.bytes);
+    }
+
+    #[test]
+    fn prepare_selected_image_downscales_large_image_preserves_aspect_ratio_and_png_validity() {
+        let source = rgba_image(2940, 1912);
+        let expected = ImageService::scaled_dimensions(source.width, source.height, 2048).unwrap();
+
+        let prepared = ImageService::prepare_selected_image("cap_perf", &source).unwrap();
+
+        assert_eq!((prepared.width, prepared.height), expected);
+        assert_eq!(prepared.width.max(prepared.height), 2048);
+        let aspect_cross_left = u64::from(prepared.width) * u64::from(source.height);
+        let aspect_cross_right = u64::from(prepared.height) * u64::from(source.width);
+        assert!(
+            aspect_cross_left.abs_diff(aspect_cross_right)
+                <= u64::from(source.width.max(source.height))
+        );
+        assert_eq!(prepared.format, "png");
+        assert_eq!(prepared.metadata().byte_len, prepared.bytes.len());
+
+        let decoded = image::load_from_memory_with_format(&prepared.bytes, ImageFormat::Png)
+            .unwrap()
+            .to_rgba8();
+        assert_eq!((decoded.width(), decoded.height()), expected);
+        assert_eq!(
+            decoded.as_raw().len(),
+            (expected.0 * expected.1 * 4) as usize
+        );
     }
 }

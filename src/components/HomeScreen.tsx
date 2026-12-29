@@ -14,6 +14,19 @@ export function HomeScreen() {
       <main className="home-main">
         <section className="home-hero" aria-labelledby="home-hero-title">
           <div className="home-hero-copy">
+            <p
+              style={{
+                margin: "0 0 14px",
+                fontSize: 11,
+                fontWeight: 650,
+                letterSpacing: "0.14em",
+                textTransform: "uppercase",
+                color: "var(--accent, #7cc7f3)",
+                fontFamily: "var(--font-mono, ui-monospace, Menlo, monospace)",
+              }}
+            >
+              Local-first desktop assistant
+            </p>
             <h2 id="home-hero-title" className="home-hero-title">
               Your screen.
               <br />

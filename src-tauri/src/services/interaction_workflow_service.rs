@@ -422,8 +422,10 @@ impl InteractionWorkflowService {
     {
         let shortcut_received = std::time::Instant::now();
         let operation_id = self.begin_interaction()?;
-        self.start_recording_for_operation(&operation_id)?;
+        // Emit started before recording begins so the frontend can associate
+        // any recording start failure with this operation.
         on_started(&operation_id);
+        self.start_recording_for_operation(&operation_id)?;
         if cfg!(debug_assertions) {
             eprintln!(
                 "[glance-perf] op={} shortcut_to_recording_start_ms={}",

@@ -2,6 +2,7 @@ import { invokeCommand } from "./ipc";
 import type {
   InteractionSnapshot,
   InteractionStartedPayload,
+  OllamaStatusPayload,
   PreparedImageMetadata,
   RecordingSnapshot,
   RecordingStoppedPayload,
@@ -65,4 +66,8 @@ export async function submitInteractionQuestion(
     operationId,
     question,
   });
+}
+
+export async function getOllamaStatus(): Promise<OllamaStatusPayload> {
+  return invokeCommand<OllamaStatusPayload>("get_ollama_status");
 }

@@ -93,6 +93,7 @@ pub enum OllamaClientError {
     HttpStatus(u16),
     MalformedResponse,
     InvalidInput(&'static str),
+    Cancelled,
 }
 
 impl fmt::Display for OllamaClientError {
@@ -103,6 +104,7 @@ impl fmt::Display for OllamaClientError {
             Self::HttpStatus(_) => f.write_str("Ollama could not process the request."),
             Self::MalformedResponse => f.write_str("Ollama returned an unexpected response."),
             Self::InvalidInput(message) => f.write_str(message),
+            Self::Cancelled => f.write_str("The interaction was cancelled or replaced."),
         }
     }
 }
@@ -127,6 +129,10 @@ impl From<OllamaClientError> for AppError {
                 )
             }
             OllamaClientError::InvalidInput(message) => AppError::invalid_input(message),
+            OllamaClientError::Cancelled => AppError::new(
+                AppErrorCode::OperationCancelled,
+                "The interaction was cancelled or replaced.",
+            ),
         }
     }
 }
@@ -137,11 +143,19 @@ pub struct TransportResponse {
 }
 
 pub trait OllamaTransport: Send + Sync {
+    #[cfg(test)]
     fn post_json(
         &self,
         url: String,
         body: Value,
     ) -> impl Future<Output = Result<TransportResponse, OllamaClientError>> + Send;
+
+    fn post_json_stream(
+        &self,
+        url: String,
+        body: Value,
+        on_event: &mut (dyn FnMut(Value) -> Result<(), OllamaClientError> + Send),
+    ) -> impl Future<Output = Result<(), OllamaClientError>> + Send;
 
     fn get_json(
         &self,
@@ -175,6 +189,7 @@ fn map_reqwest_error(error: reqwest::Error) -> OllamaClientError {
 }
 
 impl OllamaTransport for ReqwestTransport {
+    #[cfg(test)]
     async fn post_json(
         &self,
         url: String,
@@ -193,6 +208,50 @@ impl OllamaTransport for ReqwestTransport {
         }
         let body = response.json::<Value>().await.map_err(map_reqwest_error)?;
         Ok(TransportResponse { body })
+    }
+
+    async fn post_json_stream(
+        &self,
+        url: String,
+        body: Value,
+        on_event: &mut (dyn FnMut(Value) -> Result<(), OllamaClientError> + Send),
+    ) -> Result<(), OllamaClientError> {
+        let mut response = self
+            .client
+            .post(url)
+            .json(&body)
+            .send()
+            .await
+            .map_err(map_reqwest_error)?;
+        let status = response.status().as_u16();
+        if !response.status().is_success() {
+            return Err(OllamaClientError::HttpStatus(status));
+        }
+
+        let mut buffer = Vec::<u8>::new();
+        while let Some(chunk) = response.chunk().await.map_err(map_reqwest_error)? {
+            buffer.extend_from_slice(&chunk);
+            while let Some(pos) = buffer.iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = buffer.drain(..=pos).collect();
+                let line = String::from_utf8_lossy(&line);
+                let line = line.trim();
+                if line.is_empty() {
+                    continue;
+                }
+                let value: Value =
+                    serde_json::from_str(line).map_err(|_| OllamaClientError::MalformedResponse)?;
+                on_event(value)?;
+            }
+        }
+
+        let line = String::from_utf8_lossy(&buffer).trim().to_string();
+        if !line.is_empty() {
+            let value: Value =
+                serde_json::from_str(&line).map_err(|_| OllamaClientError::MalformedResponse)?;
+            on_event(value)?;
+        }
+
+        Ok(())
     }
 
     async fn get_json(&self, url: String) -> Result<TransportResponse, OllamaClientError> {
@@ -233,7 +292,17 @@ impl<T: OllamaTransport> OllamaClient<T> {
         &self.config
     }
 
+    #[cfg(test)]
     pub fn build_chat_request(&self, question: &str, png_bytes: &[u8]) -> Value {
+        self.build_chat_request_with_stream(question, png_bytes, false)
+    }
+
+    fn build_chat_request_with_stream(
+        &self,
+        question: &str,
+        png_bytes: &[u8],
+        stream: bool,
+    ) -> Value {
         json!({
             "model": self.config.model,
             "messages": [{
@@ -241,10 +310,11 @@ impl<T: OllamaTransport> OllamaClient<T> {
                 "content": question.trim(),
                 "images": [BASE64.encode(png_bytes)]
             }],
-            "stream": false
+            "stream": stream
         })
     }
 
+    #[cfg(test)]
     pub fn parse_chat_response(body: &Value) -> Result<String, OllamaClientError> {
         let content = body
             .get("message")
@@ -279,6 +349,7 @@ impl<T: OllamaTransport> OllamaClient<T> {
             .any(|name| normalize_model_name(name) == expected))
     }
 
+    #[cfg(test)]
     pub async fn ask_with_image(
         &self,
         question: &str,
@@ -300,6 +371,75 @@ impl<T: OllamaTransport> OllamaClient<T> {
             .await?;
         Self::parse_chat_response(&response.body)
     }
+
+    pub async fn ask_with_image_stream<F>(
+        &self,
+        question: &str,
+        png_bytes: &[u8],
+        mut on_delta: F,
+    ) -> Result<String, OllamaClientError>
+    where
+        F: FnMut(String) -> Result<(), OllamaClientError> + Send,
+    {
+        let trimmed = question.trim();
+        if trimmed.is_empty() {
+            return Err(OllamaClientError::InvalidInput("Question cannot be empty."));
+        }
+        if png_bytes.is_empty() {
+            return Err(OllamaClientError::InvalidInput(
+                "Screenshot is unavailable.",
+            ));
+        }
+        let body = self.build_chat_request_with_stream(trimmed, png_bytes, true);
+        let mut answer = String::new();
+        let mut done = false;
+        let mut saw_content = false;
+        let mut callback = |event: Value| -> Result<(), OllamaClientError> {
+            if let Some(message) = event.get("error").and_then(|value| value.as_str()) {
+                let lower = message.to_ascii_lowercase();
+                if lower.contains("not found") || lower.contains("unknown model") {
+                    return Err(OllamaClientError::HttpStatus(404));
+                }
+                return Err(OllamaClientError::HttpStatus(500));
+            }
+
+            let content = event
+                .get("message")
+                .and_then(|message| message.get("content"))
+                .and_then(|content| content.as_str());
+            if let Some(content) = content {
+                if !content.is_empty() {
+                    saw_content = true;
+                    answer.push_str(content);
+                    on_delta(content.to_string())?;
+                } else if event
+                    .get("message")
+                    .and_then(|m| m.get("content"))
+                    .is_some()
+                {
+                    saw_content = true;
+                }
+            }
+
+            if event.get("done").and_then(|value| value.as_bool()) == Some(true) {
+                done = true;
+            }
+            Ok(())
+        };
+
+        self.transport
+            .post_json_stream(self.config.chat_url(), body, &mut callback)
+            .await?;
+
+        let answer = answer.trim().to_string();
+        if !done && !saw_content {
+            return Err(OllamaClientError::MalformedResponse);
+        }
+        if answer.is_empty() {
+            return Err(OllamaClientError::MalformedResponse);
+        }
+        Ok(answer)
+    }
 }
 
 #[cfg(test)]
@@ -311,6 +451,7 @@ mod tests {
     #[derive(Clone, Default)]
     struct MockTransport {
         post_result: Arc<Mutex<Option<Result<TransportResponse, OllamaClientError>>>>,
+        post_stream_events: Arc<Mutex<Option<Result<Vec<Value>, OllamaClientError>>>>,
         get_result: Arc<Mutex<Option<Result<TransportResponse, OllamaClientError>>>>,
         recorded_posts: Arc<Mutex<Vec<(String, Value)>>>,
         recorded_gets: Arc<Mutex<Vec<String>>>,
@@ -324,6 +465,12 @@ mod tests {
             transport
         }
 
+        fn with_stream_events(events: Result<Vec<Value>, OllamaClientError>) -> Self {
+            let transport = Self::default();
+            *transport.post_stream_events.lock().unwrap() = Some(events);
+            transport
+        }
+
         fn with_get(result: Result<Value, OllamaClientError>) -> Self {
             let transport = Self::default();
             *transport.get_result.lock().unwrap() =
@@ -333,6 +480,7 @@ mod tests {
     }
 
     impl OllamaTransport for MockTransport {
+        #[cfg(test)]
         async fn post_json(
             &self,
             url: String,
@@ -345,6 +493,30 @@ mod tests {
                 .as_ref()
                 .cloned()
                 .expect("mock post result must be configured")
+        }
+
+        async fn post_json_stream(
+            &self,
+            url: String,
+            body: Value,
+            on_event: &mut (dyn FnMut(Value) -> Result<(), OllamaClientError> + Send),
+        ) -> Result<(), OllamaClientError> {
+            self.recorded_posts.lock().unwrap().push((url, body));
+            if let Some(res) = self.post_stream_events.lock().unwrap().clone() {
+                let events = res?;
+                for event in events {
+                    on_event(event)?;
+                }
+                return Ok(());
+            }
+            let response = self
+                .post_result
+                .lock()
+                .unwrap()
+                .as_ref()
+                .cloned()
+                .expect("mock post result must be configured")?;
+            on_event(response.body)
         }
 
         async fn get_json(&self, url: String) -> Result<TransportResponse, OllamaClientError> {
@@ -539,6 +711,40 @@ mod tests {
                 Err(OllamaClientError::InvalidInput(_))
             ));
             assert!(transport.recorded_posts.lock().unwrap().is_empty());
+        });
+    }
+
+    #[test]
+    fn ask_with_image_stream_emits_deltas_and_returns_final_answer() {
+        tauri::async_runtime::block_on(async {
+            let transport = MockTransport::with_stream_events(Ok(vec![
+                json!({"message":{"content":"Hello"}}),
+                json!({"message":{"content":" world"},"done":false}),
+                json!({"message":{"content":"!"},"done":true}),
+            ]));
+            let client = client_with(transport);
+            let mut deltas = Vec::new();
+            let answer = client
+                .ask_with_image_stream("question", &[1, 2, 3], |d| {
+                    deltas.push(d);
+                    Ok(())
+                })
+                .await
+                .unwrap();
+            assert_eq!(deltas, vec!["Hello", " world", "!"]);
+            assert_eq!(answer, "Hello world!");
+        });
+    }
+
+    #[test]
+    fn ask_with_image_stream_maps_errors() {
+        tauri::async_runtime::block_on(async {
+            let transport = MockTransport::with_stream_events(Err(OllamaClientError::Timeout));
+            let err = client_with(transport)
+                .ask_with_image_stream("question", &[1], |_| Ok(()))
+                .await
+                .unwrap_err();
+            assert!(matches!(err, OllamaClientError::Timeout));
         });
     }
 

@@ -41,112 +41,135 @@ import type {
   InteractionScreenshotReadyPayload,
   InteractionStartedPayload,
   PreparedImageMetadata,
+  RecordingFailedPayload,
   RecordingSnapshot,
+  RecordingStoppedPayload,
   TranscriptionCompletedPayload,
   TranscriptionFailedPayload,
   TranscriptionStartedPayload,
 } from "../types/ipc";
 
 const STYLES = `
-html:has(.gl-card), body:has(.gl-card), #root:has(.gl-card) {
-  margin: 0; padding: 0; overflow: hidden; background: transparent !important;
+html, body, #root {
+  margin: 0 !important; padding: 0 !important; overflow: hidden !important;
+  background: transparent !important; background-color: transparent !important;
 }
+#root { border-radius: 32px; overflow: hidden !important; }
 .gl-card {
-  box-sizing: border-box; width: 100%; height: auto; overflow: hidden;
+  --gl-bg: rgba(24, 28, 36, 0.94);
+  --gl-bg-elev: rgba(35, 42, 56, 0.72);
+  --gl-border: rgba(255,255,255,0.10);
+  --gl-border-strong: rgba(124,199,243,0.28);
+  --gl-text: #f3f5f8;
+  --gl-muted: #aeb7c6;
+  --gl-subtle: #7f8a9a;
+  --gl-accent: #7cc7f3;
+  --gl-accent-strong: #4ea9dc;
+  --gl-danger: #f08a8a;
+  box-sizing: border-box; width: 100%; height: max-content !important; min-height: 0 !important;
+  align-self: flex-start; flex: none; overflow: hidden;
   border-radius: 32px; /* must match the native radius */
-  background: rgba(252,254,255,0.96);
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.9);
-  color: #172a3a; user-select: none;
-  font: 14px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  background: linear-gradient(180deg, rgba(34,40,52,0.96), var(--gl-bg));
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.09), inset 0 1px 0 rgba(255,255,255,0.10);
+  color: var(--gl-text); color-scheme: dark; user-select: none;
+  font: 14px/1.5 var(--font-sans, "Commissioner", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif);
   -webkit-font-smoothing: antialiased;
 }
 .gl-card * { box-sizing: border-box; }
 .gl-card h1, .gl-card p { margin: 0; }
-.gl-card button { border: 0; font: inherit; cursor: pointer; transition: transform 0.1s, filter 0.15s; }
-.gl-card button:active:not(:disabled) { transform: scale(0.96); }
-.gl-card button:hover:not(:disabled) { filter: brightness(1.05); }
+.gl-card button { border: 0; font: inherit; cursor: pointer; transition: background 140ms ease, border-color 140ms ease, transform 100ms ease, color 140ms ease, opacity 140ms ease; }
+.gl-card button:active:not(:disabled) { transform: scale(0.97); }
 .gl-card button:disabled { opacity: 0.45; cursor: default; }
-.gl-card button:focus-visible { outline: 2px solid #2a6489; outline-offset: 2px; }
+.gl-card button:focus-visible { outline: 2px solid var(--gl-accent); outline-offset: 2px; }
 
-.gl-header { display: flex; align-items: center; gap: 14px; padding: 22px 22px 14px; }
+.gl-header { display: flex; align-items: center; gap: 14px; padding: 18px 20px 14px; }
 .gl-heading { flex: 1; min-width: 0; }
-.gl-heading h1 { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.3; }
-.gl-heading p { color: #2a6489; font-size: 13px; font-weight: 500; }
+.gl-eyebrow { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 4px; font: 600 10px/1 var(--font-mono, ui-monospace, Menlo, monospace); letter-spacing: 0.1em; text-transform: uppercase; color: var(--gl-subtle); }
+.gl-heading h1 { font-family: var(--font-display, "Hubot Sans", var(--font-sans, sans-serif)); font-size: 20px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.25; color: var(--gl-text); }
+.gl-heading p { margin-top: 4px !important; color: var(--gl-muted); font-size: 13px; font-weight: 450; }
 .gl-orb {
-  width: 46px; height: 46px; flex-shrink: 0; display: grid; place-items: center;
-  border-radius: 50%; color: #fff; font-size: 20px;
-  background: linear-gradient(160deg, #8fd0ff, #2a6489);
-  box-shadow: 0 0 22px rgba(90,180,245,0.45), inset 0 1px 1px rgba(255,255,255,0.8);
+  width: 42px; height: 42px; flex-shrink: 0; display: grid; place-items: center;
+  border-radius: 14px; color: #08131a; font-size: 18px;
+  background: linear-gradient(180deg, #9fd8f8, #5eb2df);
+  box-shadow: 0 8px 18px rgba(78,169,220,0.28), inset 0 1px 0 rgba(255,255,255,0.55);
 }
-.gl-pill, .gl-round { background: #fff; box-shadow: 0 4px 16px rgba(30,90,130,0.09); }
-.gl-pill { display: flex; align-items: center; gap: 4px; height: 44px; padding: 0 18px; border-radius: 999px; }
-.gl-pill span { width: 4px; border-radius: 4px; background: #62b4ef; }
-.gl-pill span:nth-child(odd) { background: #9ed2fb; }
-.gl-pill span:nth-child(3n) { background: #2a6489; }
+.gl-pill, .gl-round { background: rgba(255,255,255,0.05); border: 1px solid var(--gl-border); color: var(--gl-text); }
+.gl-pill { display: flex; align-items: center; gap: 3px; height: 40px; padding: 0 14px; border-radius: 12px; }
+.gl-pill span { width: 3px; border-radius: 3px; background: rgba(124,199,243,0.35); min-height: 8px; }
+.gl-pill span:nth-child(3n) { background: var(--gl-accent); }
+.gl-pill span:nth-child(odd) { background: rgba(124,199,243,0.65); }
+.gl-pill.is-live { border-color: var(--gl-border-strong); background: rgba(124,199,243,0.10); }
 .gl-pill.is-live span { animation: wave 1s ease-in-out infinite; }
-.gl-round { width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center; border-radius: 50%; color: #2a6489; }
+.gl-round { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; border-radius: 12px; color: var(--gl-muted); }
+.gl-round:hover:not(:disabled) { background: rgba(255,255,255,0.09); color: var(--gl-text); }
 
 .gl-transcript {
-  margin: 0 20px 18px; padding: 12px 18px 14px; border-radius: 22px;
-  background: rgba(241,247,252,0.8); box-shadow: inset 0 0 0 1px #fff, 0 3px 14px rgba(30,90,130,0.05);
+  margin: 0 16px 16px; padding: 14px 16px; border-radius: 16px;
+  background: rgba(14,17,22,0.42); border: 1px solid var(--gl-border);
+  transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
 .gl-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.gl-live { display: flex; align-items: center; gap: 7px; color: #2a6489; font: 13px ui-monospace, Menlo, monospace; }
-.gl-live::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #55b2f2; }
-.gl-kbd { font: 12px ui-monospace, Menlo, monospace; color: #52616d; }
+.gl-live { display: flex; align-items: center; gap: 8px; color: var(--gl-accent); font: 500 11px/1 var(--font-mono, ui-monospace, Menlo, monospace); letter-spacing: 0.04em; }
+.gl-live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--gl-accent); box-shadow: 0 0 0 4px rgba(124,199,243,0.10); }
+.gl-live.is-done { color: var(--gl-muted); }
+.gl-live.is-done::before { background: #6bcb9a; box-shadow: none; }
+.gl-live.is-error { color: var(--gl-danger); }
+.gl-live.is-error::before { background: var(--gl-danger); box-shadow: none; }
+.gl-kbd { font: 11px/1 var(--font-mono, ui-monospace, Menlo, monospace); color: var(--gl-subtle); }
 /* !important beats the app's global textarea styles */
-.gl-card { color-scheme: light; height: max-content !important; min-height: 0 !important; align-self: flex-start; flex: none; }
 .gl-card textarea.gl-input {
   display: block; width: 100% !important; min-height: 0 !important; max-height: 140px;
-  margin: 8px 0 0 !important; padding: 0 !important; resize: none !important; overflow-y: auto;
+  margin: 10px 0 0 !important; padding: 0 !important; resize: none !important; overflow-y: auto;
   appearance: none; -webkit-appearance: none;
   border: 0 !important; border-radius: 0 !important; outline: 0 !important; box-shadow: none !important;
-  background: transparent !important; color: #172a3a !important; -webkit-text-fill-color: #172a3a;
-  font: inherit !important; font-size: 17px !important; line-height: 1.5 !important;
-  caret-color: #2a6489; user-select: text;
+  background: transparent !important; color: var(--gl-text) !important; -webkit-text-fill-color: var(--gl-text);
+  font: 450 16px/1.55 var(--font-sans, "Commissioner", sans-serif) !important;
+  caret-color: var(--gl-accent); user-select: text;
 }
-.gl-card textarea.gl-input::placeholder { color: #748490; -webkit-text-fill-color: #748490; }
-.gl-card textarea.gl-input::selection { background: rgba(85,178,242,0.3); }
-.gl-transcript { transition: background 0.2s, box-shadow 0.2s; }
+.gl-card textarea.gl-input::placeholder { color: #7f8a9a; -webkit-text-fill-color: #7f8a9a; }
+.gl-card textarea.gl-input::selection { background: rgba(124,199,243,0.24); }
 .gl-transcript.is-editable { cursor: text; }
-.gl-transcript.is-editable:focus-within { background: #fff; box-shadow: 0 0 0 1px rgba(85,178,242,0.55), 0 6px 20px rgba(30,90,130,0.10); }
-.gl-hint { color: #6b7b87; font-size: 12px; }
+.gl-transcript.is-editable:focus-within { background: rgba(20,24,33,0.78); border-color: var(--gl-border-strong); box-shadow: 0 0 0 3px rgba(124,199,243,0.08); }
+.gl-hint { color: var(--gl-subtle); font-size: 12px; margin-top: 8px !important; }
+.gl-footer { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 14px; }
 
-.gl-panel { padding: 20px 22px; background: linear-gradient(180deg, rgba(255,255,255,0), rgba(208,236,252,0.85)); border-top: 1px solid rgba(42,100,137,0.08); }
-.gl-source { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: #46545f; }
-.gl-from { color: #2a6489; font-size: 13px; font-weight: 600; }
+.gl-panel { padding: 16px 20px 20px; background: linear-gradient(180deg, rgba(255,255,255,0.01), rgba(124,199,243,0.05)); border-top: 1px solid var(--gl-border); }
+.gl-source { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 500; color: var(--gl-muted); }
+.gl-from { color: var(--gl-accent); font-size: 12px; font-weight: 600; font-family: var(--font-sans, sans-serif); }
 .gl-answer {
-  max-height: 340px; overflow-y: auto; margin-top: 14px !important;
-  font-size: 17px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
+  max-height: 340px; overflow-y: auto; margin-top: 12px !important;
+  font-size: 15px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
 }
-.gl-card p.gl-answer { color: #172a3a !important; opacity: 1 !important; overscroll-behavior: contain; }
+.gl-card p.gl-answer { color: #e8edf3 !important; opacity: 1 !important; overscroll-behavior: contain; }
 .gl-answer::-webkit-scrollbar { width: 5px; }
-.gl-answer::-webkit-scrollbar-thumb { background: rgba(42,100,137,0.28); border-radius: 5px; }
-.gl-answer strong { color: #2a6489; font-weight: 700; }
-.gl-actions { margin-top: 20px; }
+.gl-answer::-webkit-scrollbar-thumb { background: rgba(124,199,243,0.28); border-radius: 5px; }
+.gl-answer strong { color: var(--gl-accent); font-weight: 650; }
+.gl-stream-caret { display: inline-block; width: 6px; height: 1em; margin-left: 2px; vertical-align: text-bottom; border-radius: 2px; background: var(--gl-accent); opacity: 0.8; animation: blink 1s steps(1) infinite; }
+.gl-actions { margin-top: 18px; display: flex; gap: 10px; align-items: center; }
 .gl-btn {
-  display: inline-flex; align-items: center; gap: 8px; padding: 9px 22px; border-radius: 999px;
-  background: #fff; color: #172a3a; font-weight: 600 !important; box-shadow: 0 3px 12px rgba(30,90,130,0.08);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 9px 18px; border-radius: 10px;
+  background: rgba(255,255,255,0.05) !important; color: var(--gl-text) !important; font-size: 13px; font-weight: 600 !important;
+  border: 1px solid var(--gl-border) !important; box-shadow: none;
 }
-.gl-btn.is-primary { background: #2a6489; color: #fff; }
-/* Fixed colors for every state, so global button styles can't change them */
-.gl-card button.gl-btn { border: 0 !important; background: #fff !important; color: #1f4f6f !important; }
-.gl-card button.gl-btn:hover { background: #e6f4fd !important; color: #17405c !important; filter: none; }
-.gl-card button.gl-btn:active { background: #d5ecfb !important; }
-.gl-card button.gl-btn.is-primary { background: #2a6489 !important; color: #fff !important; }
-.gl-card button.gl-btn.is-primary:hover { background: #327299 !important; color: #fff !important; }
-.gl-card button.gl-btn.is-primary:active { background: #235676 !important; }
-.gl-card button.gl-btn:disabled:hover { background: #2a6489 !important; }
-.gl-error { color: #a33b43; font-size: 13px; padding: 0 22px 16px; }
-.gl-thinking { margin-top: 12px; color: #2a6489; font-size: 13px; font-weight: 500; }
+.gl-btn:hover:not(:disabled) { background: rgba(255,255,255,0.09) !important; color: var(--gl-text) !important; filter: none; }
+.gl-btn:active:not(:disabled) { background: rgba(255,255,255,0.12) !important; }
+.gl-btn.is-primary { background: var(--gl-accent-strong) !important; color: #08131a !important; border-color: transparent !important; }
+.gl-btn.is-primary:hover:not(:disabled) { background: var(--gl-accent) !important; color: #08131a !important; }
+.gl-btn.is-primary:active:not(:disabled) { background: #3f9fd3 !important; }
+.gl-card button.gl-btn:disabled, .gl-card button.gl-btn.is-primary:disabled { background: rgba(255,255,255,0.05) !important; color: var(--gl-muted) !important; border-color: var(--gl-border) !important; }
+.gl-error-wrap { margin: 0 16px 16px; padding: 12px 14px; border-radius: 12px; background: rgba(240,138,138,0.08); border: 1px solid rgba(240,138,138,0.2); }
+.gl-error { color: #f2a9a9; font-size: 13px; line-height: 1.55; padding: 0; user-select: text; }
+.gl-error-title { display: block; margin-bottom: 4px; color: #f6bcbc; font-size: 12px; font-weight: 650; }
+.gl-thinking { margin-top: 12px; color: var(--gl-muted); font-size: 12px; font-weight: 500; }
 .gl-thinking i {
-  display: block; height: 3px; margin-top: 8px; border-radius: 3px;
-  background: linear-gradient(90deg, transparent, #55b2f2, transparent) no-repeat;
-  background-size: 45% 100%; animation: sweep 1.3s linear infinite;
+  display: block; height: 3px; margin-top: 10px; border-radius: 3px;
+  background: linear-gradient(90deg, transparent, rgba(124,199,243,0.15), var(--gl-accent), rgba(124,199,243,0.15), transparent) no-repeat;
+  background-size: 45% 100%; animation: sweep 1.4s linear infinite;
 }
 @keyframes sweep { from { background-position: -80% 0; } to { background-position: 180% 0; } }
-@keyframes wave { 50% { transform: scaleY(0.35); } }
-@media (prefers-reduced-motion: reduce) { .gl-card * { animation: none !important; } }
+@keyframes wave { 50% { transform: scaleY(0.32); opacity: 0.45; } }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gl-card *, .gl-card *::before { animation: none !important; transition: none !important; } }
 `;
 
 const BARS = [14, 24, 36, 22, 40, 32, 36, 24, 34, 18];
@@ -373,7 +396,8 @@ export function PaletteWindow() {
     } catch (error) {
       if (isStale()) return;
       setErrorMessage(readableError(error));
-      setState("not_found");
+      setAnswer("");
+      setState("review");
     } finally {
       if (!isStale()) submitInFlightRef.current = false;
     }
@@ -433,6 +457,11 @@ export function PaletteWindow() {
             // If the backend answers on its own, nothing else marks completion.
             setState(submitInFlightRef.current ? "answering" : "answered");
           }),
+          on<RecordingStoppedPayload>("recording_stopped", () => {
+            setErrorMessage("");
+            setState((current) => (current === "listening" ? "processing" : current));
+          }),
+          on<RecordingFailedPayload>("recording_failed", fail),
           on<TranscriptionFailedPayload>("transcription_failed", fail),
           on<InteractionFailedPayload>("interaction_failed", fail),
         ]);
@@ -536,6 +565,18 @@ export function PaletteWindow() {
   const isError = state === "not_found" || state === "no_permission";
   const hasAnswer = state === "answering" || state === "answered";
   const isBusy = state === "processing" || state === "answering";
+  const statusText =
+    state === "listening"
+      ? "Speak naturally. Your question stays on this device."
+      : state === "processing"
+        ? "Transcribing your question locally."
+        : state === "review"
+          ? "Edit your question, then ask Glance."
+          : state === "answering"
+            ? "Generating a local answer from your screen."
+            : state === "answered"
+              ? "Screen-aware · 100% Local"
+              : "Something needs attention before you continue.";
 
   return (
     <main ref={contentRef} className="gl-card" aria-label="Glance palette">
@@ -545,8 +586,9 @@ export function PaletteWindow() {
         <div className="gl-orb" aria-hidden="true">✦</div>
 
         <div className="gl-heading" data-tauri-drag-region>
+          <div className="gl-eyebrow" aria-hidden="true">Local assistant</div>
           <h1>{state === "listening" ? "Glance Listening" : TITLES[state]}</h1>
-          <p>Screen-aware · 100% Local</p>
+          <p>{statusText}</p>
         </div>
 
         <div className={`gl-pill ${state === "listening" || isBusy ? "is-live" : ""}`} aria-hidden="true">
@@ -561,6 +603,7 @@ export function PaletteWindow() {
           aria-label={state === "listening" ? "Stop listening" : "Ask a new question"}
           disabled={isBusy}
           onClick={state === "listening" ? handleStopRecording : handleAskAgain}
+          title={state === "listening" ? "Stop listening" : "Ask a new question"}
         >
           {MIC}
         </button>
@@ -572,7 +615,9 @@ export function PaletteWindow() {
           onClick={() => inputRef.current?.focus()}
         >
           <div className="gl-row">
-            <span className="gl-live">{state === "review" ? "Your question" : "Live Transcript"}</span>
+            <span className={`gl-live ${state === "review" ? "is-done" : ""}`}>
+              {state === "review" ? "Your question" : state === "processing" ? "Transcribing" : "Live transcript"}
+            </span>
             <kbd className="gl-kbd">⌘ / Ctrl + Shift + S</kbd>
           </div>
           <textarea
@@ -582,7 +627,7 @@ export function PaletteWindow() {
             spellCheck={state === "review"}
             value={transcript}
             readOnly={state !== "review"}
-            placeholder={state === "listening" ? "Speak your question…" : "Transcribing…"}
+            placeholder={state === "listening" ? "Speak your question…" : "Transcribing your question…"}
             aria-label="Your question"
             onChange={(event) => setTranscript(event.target.value)}
             onKeyDown={(event) => {
@@ -598,7 +643,7 @@ export function PaletteWindow() {
             }}
           />
           {state === "review" && (
-            <div className="gl-row" style={{ marginTop: 12 }}>
+            <div className="gl-footer">
               <span className="gl-hint">Edit anything, then press Return</span>
               <button
                 type="button"
@@ -612,7 +657,7 @@ export function PaletteWindow() {
           )}
           {state === "processing" && (
             <div className="gl-thinking" role="status">
-              <span>Working on it…</span>
+              <span>Working on it locally…</span>
               <i aria-hidden="true" />
             </div>
           )}
@@ -623,7 +668,7 @@ export function PaletteWindow() {
         <section className="gl-panel">
           <div className="gl-row">
             <span className="gl-source">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
                 <rect x="4" y="10" width="16" height="11" rx="2" />
                 <path d="M8 10V7a4 4 0 0 1 8 0v3" />
               </svg>
@@ -633,7 +678,10 @@ export function PaletteWindow() {
           </div>
 
           {answer ? (
-            <p className="gl-answer" aria-live="polite">{highlight(answer)}</p>
+            <p className="gl-answer" aria-live="polite">
+              {highlight(answer)}
+              {state === "answering" && <span className="gl-stream-caret" aria-hidden="true" />}
+            </p>
           ) : (
             <div className="gl-thinking" role="status">
               <span>Reading your screen…</span>
@@ -642,7 +690,7 @@ export function PaletteWindow() {
           )}
 
           {state === "answered" && (
-            <div className="gl-row gl-actions">
+            <div className="gl-actions">
               <button type="button" className="gl-btn" onClick={() => void handleCopy()}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                   <rect x="9" y="7" width="11" height="14" rx="2" />
@@ -661,8 +709,11 @@ export function PaletteWindow() {
 
       {isError && (
         <section className="gl-panel" role="alert">
-          <p>{errorMessage || "Something went wrong."}</p>
-          <div className="gl-row gl-actions">
+          <div className="gl-error-wrap">
+            <span className="gl-error-title">{state === "no_permission" ? "Access needed" : "Something went wrong"}</span>
+            <p className="gl-error">{errorMessage || "Glance could not complete this request. Please try again."}</p>
+          </div>
+          <div className="gl-actions">
             <button type="button" className="gl-btn" onClick={handleDismiss}>Dismiss</button>
             <button type="button" className="gl-btn is-primary" onClick={handleAskAgain}>Try Again</button>
           </div>

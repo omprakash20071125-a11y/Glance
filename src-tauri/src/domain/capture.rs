@@ -113,6 +113,13 @@ pub struct InteractionFailedPayload {
     pub message: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InteractionAnswerDeltaPayload {
+    pub operation_id: CaptureOperationId,
+    pub delta: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InteractionSnapshot {
