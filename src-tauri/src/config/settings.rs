@@ -121,6 +121,11 @@ fn read_from_path(path: &Path) -> Result<AppSettings, AppError> {
 
 fn write_to_path(path: &Path, settings: &AppSettings) -> Result<(), AppError> {
     let parent = path.parent().ok_or_else(write_error)?;
+
+    if parent.exists() && !parent.is_dir() {
+            return Err(write_error());
+    }
+
     fs::create_dir_all(parent).map_err(|_| write_error())?;
 
     let serialized = serde_json::to_vec_pretty(settings).map_err(|_| write_error())?;
