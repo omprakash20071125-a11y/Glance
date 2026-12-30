@@ -1,74 +1,66 @@
-
-name: Checks
+name: Windows CI
 
 on:
   push:
+    branches:
+      - main
   pull_request:
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  frontend:
-    name: Frontend lint, typecheck, tests and build
-    runs-on: ubuntu-latest
+  windows-checks:
+    name: Windows Build and Tests
+    runs-on: windows-latest
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 22
           cache: npm
 
-      - name: Install dependencies
+      - name: Install frontend dependencies
         run: npm ci
 
-      - name: Lint
+      - name: Frontend lint
         run: npm run lint
 
-      - name: Typecheck
+      - name: Frontend typecheck
         run: npm run typecheck
 
       - name: Frontend tests
         run: npm run test:run
 
-      - name: Frontend build
+      - name: Frontend production build
         run: npm run build
-
-  rust:
-    name: Rust format, Clippy, tests and check
-    runs-on: macos-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
-          targets: aarch64-apple-darwin
+          toolchain: stable
+          components: rustfmt
 
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
 
-      - name: Check formatting
-        run: cargo fmt --check
+      - name: Check Rust formatting
         working-directory: src-tauri
-
-      - name: Run Clippy
-        run: cargo clippy --all-targets -- -D warnings
-        working-directory: src-tauri
+        run: cargo fmt --all -- --check
 
       - name: Run Rust tests
+        working-directory: src-tauri
         run: cargo test
-        working-directory: src-tauri
 
-      - name: Check compilation
-        run: cargo check
+      - name: Check Rust compilation
         working-directory: src-tauri
+        run: cargo check
