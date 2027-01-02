@@ -8,6 +8,11 @@ use crate::services::audio_service::{AudioService, CpalCaptureBackend, Recording
 use crate::services::capture_service::{CaptureService, SystemCursorPosition, XCapBackend};
 use crate::services::capture_workflow_service::CaptureWorkflowService;
 use crate::services::interaction_workflow_service::InteractionWorkflowService;
+#[cfg(not(target_os = "macos"))]
+use crate::services::ocr_service::UnavailableOcrService;
+#[cfg(target_os = "macos")]
+use crate::services::ocr_service::VisionOcrService;
+use crate::services::ocr_service::{NoopOcrProvider, OcrProvider};
 use crate::services::ollama_client::{OllamaClient, OllamaConfig};
 use crate::services::transcription_service::TranscriptionService;
 use crate::services::whisper_model_manager::{
@@ -57,6 +62,7 @@ pub struct AppState {
     pub interaction_workflow: Arc<InteractionWorkflowService>,
     pub transcription_service: Arc<TranscriptionService>,
     pub whisper_model_manager: Arc<WhisperModelManager>,
+    pub ocr_service: Arc<dyn OcrProvider>,
     pub ollama_client: Arc<OllamaClient>,
     pub app_config: AppConfigService,
 }
@@ -84,6 +90,20 @@ impl AppState {
         app_config: AppConfigService,
         transcription_service: Arc<TranscriptionService>,
         whisper_model_manager: Arc<WhisperModelManager>,
+    ) -> Self {
+        Self::build_with_ocr_enabled(
+            app_config,
+            transcription_service,
+            whisper_model_manager,
+            !ocr_disabled_from_env(),
+        )
+    }
+
+    fn build_with_ocr_enabled(
+        app_config: AppConfigService,
+        transcription_service: Arc<TranscriptionService>,
+        whisper_model_manager: Arc<WhisperModelManager>,
+        ocr_enabled: bool,
     ) -> Self {
         // One shared runtime is authoritative for capture and interaction state.
         let runtime = Arc::new(Mutex::new(CaptureRuntimeState::default()));
@@ -122,11 +142,14 @@ impl AppState {
                 .expect("Glance Ollama client configuration must be valid"),
         );
 
+        let ocr_service = create_ocr_service(ocr_enabled);
+
         Self {
             capture_workflow,
             interaction_workflow,
             transcription_service,
             whisper_model_manager,
+            ocr_service,
             ollama_client,
             app_config,
         }
@@ -162,10 +185,30 @@ impl Default for AppState {
     }
 }
 
+fn ocr_disabled_from_env() -> bool {
+    matches!(std::env::var("GLANCE_OCR_DISABLED").as_deref(), Ok("1"))
+}
+
+fn create_ocr_service(ocr_enabled: bool) -> Arc<dyn OcrProvider> {
+    if !ocr_enabled {
+        return Arc::new(NoopOcrProvider);
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        Arc::new(VisionOcrService)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        Arc::new(UnavailableOcrService)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::capture::WhisperModelState;
+    use crate::domain::capture::{OcrError, WhisperModelState};
 
     #[test]
     fn application_state_creates_unloaded_transcription_service() {
@@ -203,5 +246,28 @@ mod tests {
         let state = AppState::default();
         let status = state.initialize_whisper_model().await;
         assert_eq!(status.state, WhisperModelState::Error);
+    }
+
+    #[test]
+    fn disabled_ocr_uses_noop_provider() {
+        let provider = create_ocr_service(false);
+        let result = provider.recognize_png(b"not-a-real-png").unwrap();
+        assert!(result.lines.is_empty());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn enabled_ocr_uses_vision_provider_on_macos() {
+        let provider = create_ocr_service(true);
+        let err = provider.recognize_png(b"not-a-real-png").unwrap_err();
+        assert_eq!(err, OcrError::RecognitionFailed);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn enabled_ocr_is_unavailable_off_macos() {
+        let provider = create_ocr_service(true);
+        let err = provider.recognize_png(b"not-a-real-png").unwrap_err();
+        assert_eq!(err, OcrError::Unavailable);
     }
 }

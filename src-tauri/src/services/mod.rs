@@ -4,6 +4,7 @@ pub mod capture_service;
 pub mod capture_workflow_service;
 pub mod image_service;
 pub mod interaction_workflow_service;
+pub mod ocr_service;
 pub mod ollama_client;
 pub mod transcription_service;
 pub mod whisper_model_manager;

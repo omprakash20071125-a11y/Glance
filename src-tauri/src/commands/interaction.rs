@@ -9,6 +9,7 @@ use crate::services::interaction_workflow_service::{
     InteractionWorkflowService, RecordingEvent, RecordingEventSink, ShortcutAction,
     TranscriptionEvent, TranscriptionEventSink,
 };
+use crate::services::ocr_service::OcrProvider;
 use crate::services::ollama_client::{OllamaClient, OllamaTransport};
 use crate::services::whisper_model_manager::WhisperModelEventSink;
 use crate::services::window_service::CaptureWindow;
@@ -604,6 +605,31 @@ pub async fn submit_question_with_stream<T, F>(
     operation_id: &str,
     question: &str,
     mode: QuickAskMode,
+    on_delta: F,
+) -> Result<SubmitQuestionResponse, AppError>
+where
+    T: OllamaTransport,
+    F: FnMut(String) -> Result<(), crate::services::ollama_client::OllamaClientError> + Send,
+{
+    submit_question_with_stream_with_ocr(
+        workflow,
+        client,
+        Arc::new(crate::services::ocr_service::NoopOcrProvider),
+        operation_id,
+        question,
+        mode,
+        on_delta,
+    )
+    .await
+}
+
+pub async fn submit_question_with_stream_with_ocr<T, F>(
+    workflow: &InteractionWorkflowService,
+    client: &OllamaClient<T>,
+    ocr_service: Arc<dyn OcrProvider>,
+    operation_id: &str,
+    question: &str,
+    mode: QuickAskMode,
     mut on_delta: F,
 ) -> Result<SubmitQuestionResponse, AppError>
 where
@@ -618,8 +644,33 @@ where
 
     let prepared = workflow.claim_submission_and_take_prepared(operation_id)?;
 
+    if !workflow.is_submission_still_active(operation_id)? {
+        return Err(AppError::new(
+            AppErrorCode::OperationCancelled,
+            "The interaction was cancelled or replaced.",
+        ));
+    }
+
+    let png_bytes = prepared.bytes.clone();
+    let ocr_service_for_task = ocr_service.clone();
+    let ocr =
+        match tokio::task::spawn_blocking(move || ocr_service_for_task.recognize_png(&png_bytes))
+            .await
+        {
+            Ok(Ok(result)) if !result.is_empty() => Some(result),
+            Ok(_) => None,
+            Err(_) => None,
+        };
+
+    if !workflow.is_submission_still_active(operation_id)? {
+        return Err(AppError::new(
+            AppErrorCode::OperationCancelled,
+            "The interaction was cancelled or replaced.",
+        ));
+    }
+
     let answer = match client
-        .ask_with_image_stream(trimmed, &prepared.bytes, mode, |delta| {
+        .ask_with_image_stream_with_ocr(trimmed, &prepared.bytes, mode, ocr.as_ref(), |delta| {
             match workflow.is_submission_still_active(operation_id) {
                 Ok(true) => on_delta(delta),
                 Ok(false) | Err(_) => {
@@ -659,12 +710,14 @@ pub async fn submit_interaction_question(
 ) -> Result<SubmitQuestionResponse, AppError> {
     let workflow = state.interaction_workflow.clone();
     let client = state.ollama_client.clone();
+    let ocr_service = state.ocr_service.clone();
     let op_for_emit = operation_id.clone();
     let app_for_emit = app.clone();
 
-    submit_question_with_stream(
+    submit_question_with_stream_with_ocr(
         &workflow,
         &client,
+        ocr_service,
         &operation_id,
         &question,
         mode,
@@ -702,11 +755,13 @@ pub async fn get_ollama_status(
 mod tests {
     use super::*;
     use crate::domain::capture::{CapturedImage, MonitorMetadata};
+    use crate::domain::capture::{OcrError, OcrLine, OcrNormalizedRect, OcrResult};
     use crate::services::audio_service::{AudioService, FakeCaptureBackend, RecordingPolicy};
     use crate::services::capture_service::{
         CaptureBackend, CaptureService, CursorPositionProvider,
     };
     use crate::services::capture_workflow_service::CaptureWorkflowService;
+    use crate::services::ocr_service::OcrProvider;
     use crate::services::ollama_client::{OllamaClientError, OllamaConfig, TransportResponse};
     use crate::state::app_state::CaptureRuntimeState;
     use serde_json::{Value, json};
@@ -764,6 +819,93 @@ mod tests {
         gate: Option<Signal>,
         entered: Option<Signal>,
         posts: Arc<Mutex<Vec<Value>>>,
+    }
+
+    struct TestOcrProvider {
+        result: Mutex<Result<OcrResult, OcrError>>,
+        calls: Mutex<Vec<Vec<u8>>>,
+        gate: Option<Signal>,
+        entered: Option<Signal>,
+    }
+
+    impl TestOcrProvider {
+        fn ok(text: &str) -> Self {
+            Self {
+                result: Mutex::new(Ok(OcrResult {
+                    lines: vec![OcrLine::new(
+                        text,
+                        0.99,
+                        OcrNormalizedRect::new(0.0, 0.0, 1.0, 0.1),
+                    )],
+                })),
+                calls: Mutex::new(Vec::new()),
+                gate: None,
+                entered: None,
+            }
+        }
+
+        fn empty() -> Self {
+            Self {
+                result: Mutex::new(Ok(OcrResult { lines: vec![] })),
+                calls: Mutex::new(Vec::new()),
+                gate: None,
+                entered: None,
+            }
+        }
+
+        fn failing(err: OcrError) -> Self {
+            Self {
+                result: Mutex::new(Err(err)),
+                calls: Mutex::new(Vec::new()),
+                gate: None,
+                entered: None,
+            }
+        }
+
+        fn gated(text: &str) -> (Arc<Self>, Signal, Signal) {
+            let gate = Arc::new((Mutex::new(false), Condvar::new()));
+            let entered = Arc::new((Mutex::new(false), Condvar::new()));
+            let provider = Arc::new(Self {
+                result: Mutex::new(Ok(OcrResult {
+                    lines: vec![OcrLine::new(
+                        text,
+                        0.99,
+                        OcrNormalizedRect::new(0.0, 0.0, 1.0, 0.1),
+                    )],
+                })),
+                calls: Mutex::new(Vec::new()),
+                gate: Some(gate.clone()),
+                entered: Some(entered.clone()),
+            });
+            (provider, gate, entered)
+        }
+    }
+
+    impl OcrProvider for TestOcrProvider {
+        fn recognize_png(&self, png_bytes: &[u8]) -> Result<OcrResult, OcrError> {
+            self.calls.lock().unwrap().push(png_bytes.to_vec());
+
+            if let Some(entered) = &self.entered {
+                let (lock, cvar) = &**entered;
+                *lock.lock().unwrap() = true;
+                cvar.notify_all();
+            }
+
+            if let Some(gate) = &self.gate {
+                let (lock, cvar) = &**gate;
+                let mut released = lock.lock().unwrap();
+                while !*released {
+                    released = cvar.wait(released).unwrap();
+                }
+            }
+
+            match &*self.result.lock().unwrap() {
+                Ok(result) => Ok(result.clone()),
+                Err(OcrError::Unavailable) => Err(OcrError::Unavailable),
+                Err(OcrError::InvalidImage) => Err(OcrError::InvalidImage),
+                Err(OcrError::RecognitionFailed) => Err(OcrError::RecognitionFailed),
+            }
+        }
     }
 
     impl TestTransport {
@@ -1257,5 +1399,218 @@ mod tests {
             assert_eq!(response.answer, "Recovered answer");
             assert_eq!(transport.posts.lock().unwrap().len(), 1);
         });
+    }
+
+    #[test]
+    fn submit_question_with_ocr_passes_text_and_keeps_screenshot() {
+        tauri::async_runtime::block_on(async {
+            let workflow = make_workflow();
+            let png = vec![1, 2, 3, 4];
+            workflow
+                .set_stopped_with_prepared("cap_1", png.clone())
+                .unwrap();
+            let transport = TestTransport::ok("ok");
+            let client = OllamaClient::new(OllamaConfig::default(), transport.clone());
+            let ocr = Arc::new(TestOcrProvider::ok("SELECT 1;"));
+
+            let response = submit_question_with_stream_with_ocr(
+                &workflow,
+                &client,
+                ocr.clone(),
+                "cap_1",
+                "question",
+                QuickAskMode::Solve,
+                |_| Ok(()),
+            )
+            .await
+            .unwrap();
+
+            assert_eq!(response.answer, "ok");
+            assert_eq!(
+                ocr.calls.lock().unwrap().as_slice(),
+                [png.clone()].as_slice()
+            );
+            let posts = transport.posts.lock().unwrap();
+            let content = posts[0]["messages"][0]["content"].as_str().unwrap();
+            assert!(content.contains("--- BEGIN OCR TEXT ---"));
+            assert!(content.contains("SELECT 1;"));
+            assert!(content.contains("trust the screenshot"));
+            let images = posts[0]["messages"][0]["images"].as_array().unwrap();
+            assert_eq!(
+                base64::Engine::decode(
+                    &base64::engine::general_purpose::STANDARD,
+                    images[0].as_str().unwrap()
+                )
+                .unwrap(),
+                png
+            );
+        });
+    }
+
+    #[test]
+    fn submit_question_with_empty_or_failed_ocr_falls_back_to_screenshot_only() {
+        tauri::async_runtime::block_on(async {
+            for (name, provider) in [
+                (
+                    "empty",
+                    Arc::new(TestOcrProvider::empty()) as Arc<dyn OcrProvider>,
+                ),
+                (
+                    "unavailable",
+                    Arc::new(TestOcrProvider::failing(OcrError::Unavailable)),
+                ),
+                (
+                    "failed",
+                    Arc::new(TestOcrProvider::failing(OcrError::RecognitionFailed)),
+                ),
+            ] {
+                let workflow = make_workflow();
+                workflow
+                    .set_stopped_with_prepared("cap_1", vec![9, 8])
+                    .unwrap();
+                let transport = TestTransport::ok("answer");
+                let client = OllamaClient::new(OllamaConfig::default(), transport.clone());
+
+                let response = submit_question_with_stream_with_ocr(
+                    &workflow,
+                    &client,
+                    provider,
+                    "cap_1",
+                    "question",
+                    QuickAskMode::Explain,
+                    |_| Ok(()),
+                )
+                .await
+                .unwrap();
+
+                assert_eq!(response.answer, "answer", "{name}");
+                let content = transport.posts.lock().unwrap()[0]["messages"][0]["content"]
+                    .as_str()
+                    .unwrap()
+                    .to_string();
+                assert!(!content.contains("BEGIN OCR TEXT"), "{name}");
+                assert!(
+                    content.starts_with("Explain the visible content in simple language."),
+                    "{name}"
+                );
+            }
+        });
+    }
+
+    #[test]
+    fn submit_question_with_disabled_noop_ocr_does_not_block_submission() {
+        tauri::async_runtime::block_on(async {
+            let workflow = make_workflow();
+            workflow
+                .set_stopped_with_prepared("cap_1", vec![1])
+                .unwrap();
+            let transport = TestTransport::ok("answer");
+            let client = OllamaClient::new(OllamaConfig::default(), transport.clone());
+
+            let response = submit_question_with_stream_with_ocr(
+                &workflow,
+                &client,
+                Arc::new(crate::services::ocr_service::NoopOcrProvider),
+                "cap_1",
+                "question",
+                QuickAskMode::Summarize,
+                |_| Ok(()),
+            )
+            .await
+            .unwrap();
+
+            assert_eq!(response.answer, "answer");
+            let content = transport.posts.lock().unwrap()[0]["messages"][0]["content"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            assert!(content.starts_with("Summarize the visible content concisely."));
+            assert!(!content.contains("BEGIN OCR TEXT"));
+        });
+    }
+
+    #[test]
+    fn submit_question_with_ocr_cancellation_during_ocr_prevents_ollama_request() {
+        let workflow = make_workflow();
+        workflow
+            .set_stopped_with_prepared("cap_1", vec![1, 2, 3])
+            .unwrap();
+        let transport = TestTransport::ok("should not be used");
+        let client = OllamaClient::new(OllamaConfig::default(), transport.clone());
+        let (ocr, gate, entered) = TestOcrProvider::gated("late text");
+        let workflow_for_submit = workflow.clone();
+        let handle = std::thread::spawn(move || {
+            tauri::async_runtime::block_on(submit_question_with_stream_with_ocr(
+                &workflow_for_submit,
+                &client,
+                ocr,
+                "cap_1",
+                "question",
+                QuickAskMode::Solve,
+                |_| Ok(()),
+            ))
+        });
+
+        let (lock, cvar) = &*entered;
+        let mut has_entered = lock.lock().unwrap();
+        while !*has_entered {
+            has_entered = cvar.wait(has_entered).unwrap();
+        }
+        drop(has_entered);
+
+        workflow.cancel_interaction(Some("cap_1")).unwrap();
+
+        let (lock, cvar) = &*gate;
+        *lock.lock().unwrap() = true;
+        cvar.notify_all();
+
+        let err = handle.join().unwrap().unwrap_err();
+        assert_eq!(err.code, AppErrorCode::OperationCancelled);
+        assert!(transport.posts.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn submit_question_with_stale_ocr_result_cannot_affect_newer_operation() {
+        let workflow = make_workflow();
+        workflow
+            .set_stopped_with_prepared("cap_1", vec![1, 2, 3])
+            .unwrap();
+        let transport = TestTransport::ok("should not be used");
+        let client = OllamaClient::new(OllamaConfig::default(), transport.clone());
+        let (ocr, gate, entered) = TestOcrProvider::gated("stale text");
+        let workflow_for_submit = workflow.clone();
+        let handle = std::thread::spawn(move || {
+            tauri::async_runtime::block_on(submit_question_with_stream_with_ocr(
+                &workflow_for_submit,
+                &client,
+                ocr,
+                "cap_1",
+                "question",
+                QuickAskMode::Solve,
+                |_| Ok(()),
+            ))
+        });
+
+        let (lock, cvar) = &*entered;
+        let mut has_entered = lock.lock().unwrap();
+        while !*has_entered {
+            has_entered = cvar.wait(has_entered).unwrap();
+        }
+        drop(has_entered);
+
+        let new_id = workflow.begin_interaction().unwrap();
+
+        let (lock, cvar) = &*gate;
+        *lock.lock().unwrap() = true;
+        cvar.notify_all();
+
+        let err = handle.join().unwrap().unwrap_err();
+        assert_eq!(err.code, AppErrorCode::OperationCancelled);
+        assert!(transport.posts.lock().unwrap().is_empty());
+        let runtime = workflow.runtime_snapshot().unwrap();
+        assert_eq!(
+            runtime.current_operation_id.as_deref(),
+            Some(new_id.as_str())
+        );
     }
 }
