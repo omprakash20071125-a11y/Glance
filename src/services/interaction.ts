@@ -61,10 +61,12 @@ export async function initializeWhisperModel(): Promise<WhisperModelStatusPayloa
 export async function submitInteractionQuestion(
   operationId: string,
   question: string,
+  mode: import("../types/ipc").QuickAskMode = "solve",
 ): Promise<SubmitQuestionResponse> {
   return invokeCommand<SubmitQuestionResponse>("submit_interaction_question", {
     operationId,
     question,
+    mode,
   });
 }
 

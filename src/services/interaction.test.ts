@@ -13,6 +13,7 @@ import {
   submitInteractionQuestion,
 } from "./interaction";
 import { invokeCommand } from "./ipc";
+import type { QuickAskMode } from "../types/ipc";
 
 vi.mock("./ipc", () => ({
   invokeCommand: vi.fn(),
@@ -137,7 +138,7 @@ describe("interaction service", () => {
     expect(res.maxDurationSecs).toBe(60);
   });
 
-  it("calls submit_interaction_question with operation id and edited question", async () => {
+  it("calls submit_interaction_question with operation id, question, and default mode", async () => {
     invokeCommandMock.mockResolvedValue({
       operationId: "cap_1",
       answer: "The screen shows a chart.",
@@ -146,10 +147,25 @@ describe("interaction service", () => {
     expect(invokeCommandMock).toHaveBeenCalledWith("submit_interaction_question", {
       operationId: "cap_1",
       question: "  What is shown?  ",
+      mode: "solve",
     });
     expect(res).toEqual({
       operationId: "cap_1",
       answer: "The screen shows a chart.",
+    });
+  });
+
+  it("calls submit_interaction_question with a selected mode", async () => {
+    invokeCommandMock.mockResolvedValue({
+      operationId: "cap_1",
+      answer: "Summary.",
+    });
+    const mode: QuickAskMode = "summarize";
+    await submitInteractionQuestion("cap_1", "What is shown?", mode);
+    expect(invokeCommandMock).toHaveBeenCalledWith("submit_interaction_question", {
+      operationId: "cap_1",
+      question: "What is shown?",
+      mode: "summarize",
     });
   });
 
@@ -159,7 +175,7 @@ describe("interaction service", () => {
       message: "Ollama is unreachable.",
     });
     await expect(
-      submitInteractionQuestion("cap_1", "What is shown?"),
+      submitInteractionQuestion("cap_1", "What is shown?", "explain"),
     ).rejects.toMatchObject({
       code: "ollama_unavailable",
       message: "Ollama is unreachable.",

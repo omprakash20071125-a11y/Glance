@@ -1,7 +1,7 @@
 use crate::domain::capture::{
     InteractionAnswerDeltaPayload, InteractionFailedPayload, InteractionScreenshotReadyPayload,
     InteractionSnapshot, InteractionStartedPayload, OllamaStatusPayload, PreparedImageMetadata,
-    RecordingSnapshot, RecordingStoppedPayload, SubmitQuestionResponse,
+    QuickAskMode, RecordingSnapshot, RecordingStoppedPayload, SubmitQuestionResponse,
     WhisperModelDownloadProgressPayload, WhisperModelState, WhisperModelStatusPayload,
 };
 use crate::errors::{AppError, AppErrorCode};
@@ -587,7 +587,15 @@ pub async fn submit_question_with<T: OllamaTransport>(
     operation_id: &str,
     question: &str,
 ) -> Result<SubmitQuestionResponse, AppError> {
-    submit_question_with_stream(workflow, client, operation_id, question, |_| Ok(())).await
+    submit_question_with_stream(
+        workflow,
+        client,
+        operation_id,
+        question,
+        QuickAskMode::Solve,
+        |_| Ok(()),
+    )
+    .await
 }
 
 pub async fn submit_question_with_stream<T, F>(
@@ -595,6 +603,7 @@ pub async fn submit_question_with_stream<T, F>(
     client: &OllamaClient<T>,
     operation_id: &str,
     question: &str,
+    mode: QuickAskMode,
     mut on_delta: F,
 ) -> Result<SubmitQuestionResponse, AppError>
 where
@@ -610,7 +619,7 @@ where
     let prepared = workflow.claim_submission_and_take_prepared(operation_id)?;
 
     let answer = match client
-        .ask_with_image_stream(trimmed, &prepared.bytes, |delta| {
+        .ask_with_image_stream(trimmed, &prepared.bytes, mode, |delta| {
             match workflow.is_submission_still_active(operation_id) {
                 Ok(true) => on_delta(delta),
                 Ok(false) | Err(_) => {
@@ -645,6 +654,7 @@ pub async fn submit_interaction_question(
     app: AppHandle,
     operation_id: String,
     question: String,
+    mode: QuickAskMode,
     state: State<'_, AppState>,
 ) -> Result<SubmitQuestionResponse, AppError> {
     let workflow = state.interaction_workflow.clone();
@@ -652,16 +662,23 @@ pub async fn submit_interaction_question(
     let op_for_emit = operation_id.clone();
     let app_for_emit = app.clone();
 
-    submit_question_with_stream(&workflow, &client, &operation_id, &question, |delta| {
-        let _ = app_for_emit.emit(
-            EVENT_INTERACTION_ANSWER_DELTA,
-            InteractionAnswerDeltaPayload {
-                operation_id: op_for_emit.clone(),
-                delta,
-            },
-        );
-        Ok(())
-    })
+    submit_question_with_stream(
+        &workflow,
+        &client,
+        &operation_id,
+        &question,
+        mode,
+        |delta| {
+            let _ = app_for_emit.emit(
+                EVENT_INTERACTION_ANSWER_DELTA,
+                InteractionAnswerDeltaPayload {
+                    operation_id: op_for_emit.clone(),
+                    delta,
+                },
+            );
+            Ok(())
+        },
+    )
     .await
 }
 
@@ -1161,13 +1178,19 @@ mod tests {
             ]);
             let client = OllamaClient::new(OllamaConfig::default(), transport);
             let mut deltas = Vec::new();
-            let response =
-                submit_question_with_stream(&workflow, &client, "cap_1", "question", |d| {
+            let response = submit_question_with_stream(
+                &workflow,
+                &client,
+                "cap_1",
+                "question",
+                crate::domain::capture::QuickAskMode::Solve,
+                |d| {
                     deltas.push(d);
                     Ok(())
-                })
-                .await
-                .unwrap();
+                },
+            )
+            .await
+            .unwrap();
             assert_eq!(deltas, vec!["Hel", "lo", " world"]);
             assert_eq!(response.answer, "Hello world");
         });
@@ -1190,6 +1213,7 @@ mod tests {
             &client,
             "cap_1",
             "question",
+            crate::domain::capture::QuickAskMode::Solve,
             |d| {
                 workflow.cancel_interaction(Some("cap_1")).unwrap();
                 deltas.push(d);

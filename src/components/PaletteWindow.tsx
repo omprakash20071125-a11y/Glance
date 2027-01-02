@@ -41,6 +41,7 @@ import type {
   InteractionScreenshotReadyPayload,
   InteractionStartedPayload,
   PreparedImageMetadata,
+  QuickAskMode,
   RecordingFailedPayload,
   RecordingSnapshot,
   RecordingStoppedPayload,
@@ -116,6 +117,10 @@ html, body, #root {
 .gl-live.is-error { color: var(--gl-danger); }
 .gl-live.is-error::before { background: var(--gl-danger); box-shadow: none; }
 .gl-kbd { font: 11px/1 var(--font-mono, ui-monospace, Menlo, monospace); color: var(--gl-subtle); }
+.gl-modes { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+.gl-mode { min-height: 28px; padding: 5px 10px; border-radius: 999px; background: rgba(255,255,255,0.04); border: 1px solid var(--gl-border); color: var(--gl-muted); font-size: 11px; font-weight: 600; }
+.gl-mode:hover:not(:disabled) { background: rgba(255,255,255,0.08); color: var(--gl-text); }
+.gl-mode[aria-pressed="true"] { background: rgba(124,199,243,0.14); border-color: var(--gl-border-strong); color: var(--gl-accent); }
 /* !important beats the app's global textarea styles */
 .gl-card textarea.gl-input {
   display: block; width: 100% !important; min-height: 0 !important; max-height: 140px;
@@ -201,6 +206,13 @@ const PALETTE_MIN_HEIGHT = 180;
 const PALETTE_MAX_HEIGHT = 720;
 const ANSWER_MAX_HEIGHT = 340;
 
+const QUICK_ASK_MODES: Array<{ value: QuickAskMode; label: string }> = [
+  { value: "solve", label: "Solve" },
+  { value: "explain", label: "Explain" },
+  { value: "summarize", label: "Summarize" },
+  { value: "review", label: "Review" },
+];
+
 const TITLES: Record<PaletteState, string> = {
   listening: "Listening",
   processing: "Thinking",
@@ -230,6 +242,7 @@ function failureState(code: string): PaletteState {
 
 export function PaletteWindow() {
   const [state, setState] = useState<PaletteState>("listening");
+  const [mode, setMode] = useState<QuickAskMode>("solve");
   const [transcript, setTranscript] = useState("");
   const [answer, setAnswer] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -252,6 +265,7 @@ export function PaletteWindow() {
   const clearContent = useCallback(() => {
     preparedRef.current = null;
     submitInFlightRef.current = false;
+    setMode("solve");
     setTranscript("");
     setAnswer("");
     setErrorMessage("");
@@ -381,7 +395,7 @@ export function PaletteWindow() {
       !mountedRef.current || operationIdRef.current !== operationId;
 
     try {
-      const response = await submitInteractionQuestion(operationId, trimmed);
+      const response = await submitInteractionQuestion(operationId, trimmed, mode);
       if (isStale()) return;
 
       if (response.operationId !== operationId) {
@@ -401,7 +415,7 @@ export function PaletteWindow() {
     } finally {
       if (!isStale()) submitInFlightRef.current = false;
     }
-  }, []);
+  }, [mode]);
 
   useEffect(() => {
     let disposed = false;
@@ -643,17 +657,34 @@ export function PaletteWindow() {
             }}
           />
           {state === "review" && (
-            <div className="gl-footer">
-              <span className="gl-hint">Edit anything, then press Return</span>
-              <button
-                type="button"
-                className="gl-btn is-primary"
-                disabled={!transcript.trim()}
-                onClick={() => void submitQuestion(transcript)}
-              >
-                Ask Glance
-              </button>
-            </div>
+            <>
+              <div className="gl-modes" role="radiogroup" aria-label="Quick ask mode">
+                {QUICK_ASK_MODES.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === option.value}
+                    aria-pressed={mode === option.value}
+                    className="gl-mode"
+                    onClick={() => setMode(option.value)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <div className="gl-footer">
+                <span className="gl-hint">Edit anything, then press Return</span>
+                <button
+                  type="button"
+                  className="gl-btn is-primary"
+                  disabled={!transcript.trim()}
+                  onClick={() => void submitQuestion(transcript)}
+                >
+                  Ask Glance
+                </button>
+              </div>
+            </>
           )}
           {state === "processing" && (
             <div className="gl-thinking" role="status">

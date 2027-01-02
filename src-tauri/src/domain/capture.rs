@@ -4,6 +4,16 @@ pub type CaptureOperationId = String;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum QuickAskMode {
+    #[default]
+    Solve,
+    Explain,
+    Summarize,
+    Review,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum InteractionState {
     #[default]
     Idle,

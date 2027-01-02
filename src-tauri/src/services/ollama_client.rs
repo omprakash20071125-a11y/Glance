@@ -1,3 +1,4 @@
+use crate::domain::capture::QuickAskMode;
 use crate::errors::{AppError, AppErrorCode};
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use serde_json::{Value, json};
@@ -292,22 +293,37 @@ impl<T: OllamaTransport> OllamaClient<T> {
         &self.config
     }
 
+    fn prompt_for_mode(mode: QuickAskMode, question: &str) -> String {
+        let instruction = match mode {
+            QuickAskMode::Solve => {
+                "Solve the problem visible on screen. Give the answer and key steps."
+            }
+            QuickAskMode::Explain => "Explain the visible content in simple language.",
+            QuickAskMode::Summarize => "Summarize the visible content concisely.",
+            QuickAskMode::Review => {
+                "Review the visible code, SQL, or written content. Identify issues, risks, and fixes."
+            }
+        };
+        format!("{instruction}\n\nUser question: {}", question.trim())
+    }
+
     #[cfg(test)]
     pub fn build_chat_request(&self, question: &str, png_bytes: &[u8]) -> Value {
-        self.build_chat_request_with_stream(question, png_bytes, false)
+        self.build_chat_request_with_stream(question, png_bytes, QuickAskMode::Solve, false)
     }
 
     fn build_chat_request_with_stream(
         &self,
         question: &str,
         png_bytes: &[u8],
+        mode: QuickAskMode,
         stream: bool,
     ) -> Value {
         json!({
             "model": self.config.model,
             "messages": [{
                 "role": "user",
-                "content": question.trim(),
+                "content": Self::prompt_for_mode(mode, question),
                 "images": [BASE64.encode(png_bytes)]
             }],
             "stream": stream
@@ -376,6 +392,7 @@ impl<T: OllamaTransport> OllamaClient<T> {
         &self,
         question: &str,
         png_bytes: &[u8],
+        mode: QuickAskMode,
         mut on_delta: F,
     ) -> Result<String, OllamaClientError>
     where
@@ -390,7 +407,7 @@ impl<T: OllamaTransport> OllamaClient<T> {
                 "Screenshot is unavailable.",
             ));
         }
-        let body = self.build_chat_request_with_stream(trimmed, png_bytes, true);
+        let body = self.build_chat_request_with_stream(trimmed, png_bytes, mode, true);
         let mut answer = String::new();
         let mut done = false;
         let mut saw_content = false;
@@ -593,13 +610,50 @@ mod tests {
         let messages = request["messages"].as_array().unwrap();
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0]["role"], "user");
-        assert_eq!(messages[0]["content"], "What is on screen?");
+        assert_eq!(
+            messages[0]["content"],
+            "Solve the problem visible on screen. Give the answer and key steps.\n\nUser question: What is on screen?"
+        );
 
         let images = messages[0]["images"].as_array().unwrap();
         assert_eq!(images.len(), 1);
         let encoded = images[0].as_str().unwrap();
         let decoded = BASE64.decode(encoded).unwrap();
         assert_eq!(decoded, png);
+    }
+
+    #[test]
+    fn build_chat_request_includes_mode_specific_instructions() {
+        let client = client_with(MockTransport::default());
+        let png = vec![1, 2, 3];
+        let cases = [
+            (
+                QuickAskMode::Solve,
+                "Solve the problem visible on screen. Give the answer and key steps.",
+            ),
+            (
+                QuickAskMode::Explain,
+                "Explain the visible content in simple language.",
+            ),
+            (
+                QuickAskMode::Summarize,
+                "Summarize the visible content concisely.",
+            ),
+            (
+                QuickAskMode::Review,
+                "Review the visible code, SQL, or written content. Identify issues, risks, and fixes.",
+            ),
+        ];
+
+        for (mode, expected) in cases {
+            let request = client.build_chat_request_with_stream("Check this", &png, mode, false);
+            let content = request["messages"][0]["content"].as_str().unwrap();
+            assert!(
+                content.starts_with(expected),
+                "mode {mode:?} missing instruction"
+            );
+            assert!(content.contains("User question: Check this"));
+        }
     }
 
     #[test]
@@ -622,7 +676,10 @@ mod tests {
             let posts = transport.recorded_posts.lock().unwrap();
             assert_eq!(posts.len(), 1);
             assert_eq!(posts[0].0, "http://127.0.0.1:11434/api/chat");
-            assert_eq!(posts[0].1["messages"][0]["content"], "Describe this");
+            assert_eq!(
+                posts[0].1["messages"][0]["content"],
+                "Solve the problem visible on screen. Give the answer and key steps.\n\nUser question: Describe this"
+            );
             assert_eq!(
                 BASE64
                     .decode(posts[0].1["messages"][0]["images"][0].as_str().unwrap())
@@ -722,10 +779,10 @@ mod tests {
                 json!({"message":{"content":" world"},"done":false}),
                 json!({"message":{"content":"!"},"done":true}),
             ]));
-            let client = client_with(transport);
+            let client = client_with(transport.clone());
             let mut deltas = Vec::new();
             let answer = client
-                .ask_with_image_stream("question", &[1, 2, 3], |d| {
+                .ask_with_image_stream("question", &[1, 2, 3], QuickAskMode::Explain, |d| {
                     deltas.push(d);
                     Ok(())
                 })
@@ -733,6 +790,9 @@ mod tests {
                 .unwrap();
             assert_eq!(deltas, vec!["Hello", " world", "!"]);
             assert_eq!(answer, "Hello world!");
+            let posts = transport.recorded_posts.lock().unwrap();
+            let content = posts[0].1["messages"][0]["content"].as_str().unwrap();
+            assert!(content.starts_with("Explain the visible content in simple language."));
         });
     }
 
@@ -741,7 +801,7 @@ mod tests {
         tauri::async_runtime::block_on(async {
             let transport = MockTransport::with_stream_events(Err(OllamaClientError::Timeout));
             let err = client_with(transport)
-                .ask_with_image_stream("question", &[1], |_| Ok(()))
+                .ask_with_image_stream("question", &[1], QuickAskMode::Solve, |_| Ok(()))
                 .await
                 .unwrap_err();
             assert!(matches!(err, OllamaClientError::Timeout));

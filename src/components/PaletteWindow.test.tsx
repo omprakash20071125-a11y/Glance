@@ -129,6 +129,7 @@ describe("PaletteWindow", () => {
       expect(submitInteractionQuestion).toHaveBeenCalledWith(
         "op-1",
         "When is the public release?",
+        "solve",
       );
     });
 
@@ -186,6 +187,55 @@ describe("PaletteWindow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ask Again" }));
     expect(startInteraction).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("Glance Listening")).toBeInTheDocument();
+  });
+
+  it("shows mode selector and submits selected mode", async () => {
+    render(<PaletteWindow />);
+    await waitFor(() => {
+      expect(mocks.listeners.has("interaction_started")).toBe(true);
+    });
+
+    emit("interaction_started", { operationId: "op-1" });
+    emit("interaction_screenshot_ready", { operationId: "op-1", prepared });
+    emit("transcription_completed", {
+      operationId: "op-1",
+      transcript: "Review this SQL",
+    });
+
+    expect(screen.getByRole("radiogroup", { name: "Quick ask mode" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Solve" })).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Review" }));
+    expect(screen.getByRole("radio", { name: "Review" })).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
+    await waitFor(() => {
+      expect(submitInteractionQuestion).toHaveBeenCalledWith("op-1", "Review this SQL", "review");
+    });
+  });
+
+  it("resets mode to solve for a new interaction", async () => {
+    render(<PaletteWindow />);
+    await waitFor(() => {
+      expect(mocks.listeners.has("interaction_started")).toBe(true);
+    });
+
+    emit("interaction_started", { operationId: "op-1" });
+    emit("interaction_screenshot_ready", { operationId: "op-1", prepared });
+    emit("transcription_completed", { operationId: "op-1", transcript: "Explain this" });
+    fireEvent.click(screen.getByRole("radio", { name: "Explain" }));
+    expect(screen.getByRole("radio", { name: "Explain" })).toHaveAttribute("aria-checked", "true");
+
+    emit("interaction_started", { operationId: "op-2" });
+    emit("interaction_screenshot_ready", { operationId: "op-2", prepared: { ...prepared, operationId: "op-2" } });
+    emit("transcription_completed", { operationId: "op-2", transcript: "Next question" });
+
+    expect(await screen.findByDisplayValue("Next question")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Solve" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
+    await waitFor(() => {
+      expect(submitInteractionQuestion).toHaveBeenCalledWith("op-2", "Next question", "solve");
+    });
   });
 
   it("shows permission errors", async () => {
@@ -409,6 +459,7 @@ describe("PaletteWindow", () => {
       1,
       "op-1",
       "When is the public release?",
+      "solve",
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Ask Glance" }));
@@ -420,6 +471,7 @@ describe("PaletteWindow", () => {
       2,
       "op-1",
       "When is the public release?",
+      "solve",
     );
     expect(
       await screen.findByText("The release is on Friday."),
@@ -661,7 +713,7 @@ describe("PaletteWindow", () => {
     await waitFor(() => {
       expect(submitInteractionQuestion).toHaveBeenCalledTimes(1);
     });
-    expect(submitInteractionQuestion).toHaveBeenCalledWith("op-1", "Old question");
+    expect(submitInteractionQuestion).toHaveBeenCalledWith("op-1", "Old question", "solve");
 
     // A new interaction starts while the previous answer request is still in flight.
     emit("interaction_started", { operationId: "op-2" });
@@ -694,7 +746,7 @@ describe("PaletteWindow", () => {
     await waitFor(() => {
       expect(submitInteractionQuestion).toHaveBeenCalledTimes(2);
     });
-    expect(submitInteractionQuestion).toHaveBeenLastCalledWith("op-2", "New question");
+    expect(submitInteractionQuestion).toHaveBeenLastCalledWith("op-2", "New question", "solve");
     expect(await screen.findByText("Fresh answer")).toBeInTheDocument();
   });
 
@@ -731,6 +783,7 @@ describe("PaletteWindow", () => {
     expect(submitInteractionQuestion).toHaveBeenCalledWith(
       "op-1",
       "When is the public release?",
+      "solve",
     );
     expect(await screen.findByText("The release is on Friday.")).toBeInTheDocument();
   });

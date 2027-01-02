@@ -100,6 +100,8 @@ export interface CaptureWorkflowSnapshot {
 
 // Interaction domain
 
+export type QuickAskMode = "solve" | "explain" | "summarize" | "review";
+
 export interface InteractionStartedPayload {
   operationId: string;
 }
